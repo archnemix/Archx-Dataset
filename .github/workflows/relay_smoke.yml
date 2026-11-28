@@ -6,6 +6,10 @@ name: relay-smoke
 # Prints statuses and hashes only — never keys, never sample content.
 on:
   workflow_dispatch:
+  # TEMPORARY: lets this workflow register for manual dispatch (workflow_dispatch is
+  # unavailable until a workflow has run once). Removed immediately after the test.
+  push:
+    paths: [".github/workflows/relay_smoke.yml"]
 
 permissions:
   contents: none
