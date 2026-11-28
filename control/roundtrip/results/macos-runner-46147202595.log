@@ -1,0 +1,6 @@
+[runner 5 macOS] intake listening on 127.0.0.1:8788
+[runner 5 macOS] cloudflare quick tunnel established: https://bacteria-kenneth-awareness-brook.trycloudflare.com
+[runner 5 macOS] registered as https://bacteria-kenneth-awareness-brook.trycloudflare.com; lifetime 20400s
+[runner 5 macOS] no work pushed for 300s — exiting to save runner minutes (rerun via workflow_dispatch or next cron)
+[runner 5 macOS] lifetime/drain reached — finishing in-flight cells (grace 900s), not accepting new ones
+[runner 5 macOS] reported done
