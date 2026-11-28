@@ -1,0 +1,80 @@
+name: relay-smoke
+
+# Agent side of the live round-trip test: submit a custom macOS example to the
+# relay (HF Space), wait for the pushed-to-GitHub-macos result, print verdicts.
+# The worker half is runner_macos.yml (RUNNER_API_KEY); this half uses AGENT_API_KEY.
+# Prints statuses and hashes only — never keys, never sample content.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: none
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Submit macOS example batch and wait for verdict
+        env:
+          RELAY_URL: ${{ vars.RELAY_URL }}
+          AGENT_API_KEY: ${{ secrets.AGENT_API_KEY }}
+        run: |
+          python3 - <<'EOF'
+          import json, os, sys, time, urllib.request
+          base = os.environ["RELAY_URL"].rstrip("/")
+          key = os.environ["AGENT_API_KEY"]
+          job = {
+            "job_id": "smoke_macos_custom",
+            "platform": "macos",
+            "runtime": "python-3.12",
+            "files": {"main.py": (
+              "import platform, pathlib\n"
+              "print('uname', platform.system(), platform.machine())\n"
+              "assert platform.system() == 'Darwin', 'expected macOS'\n"
+              "assert platform.machine() in ('arm64', 'x86_64')\n"
+              "pathlib.Path('outputs').mkdir(exist_ok=True)\n"
+              "pathlib.Path('outputs/arch.txt').write_text('macos-smoke-ok ' + platform.machine())\n"
+              "print('marker macos-smoke-ok')\n")},
+            "entry_point": "python main.py",
+            "timeout": 300,
+          }
+          def req(method, path, body=None):
+              data = json.dumps(body).encode() if body is not None else None
+              r = urllib.request.Request(f"{base}{path}", data=data, method=method)
+              r.add_header("Authorization", f"Bearer {key}")
+              if data is not None:
+                  r.add_header("Content-Type", "application/json")
+              with urllib.request.urlopen(r, timeout=30) as resp:
+                  return resp.status, resp.read()
+          batch_id = f"batch_smoke_{int(time.time())}"
+          code, payload = req("POST", "/desktop/batch",
+                              {"batch_id": batch_id, "jobs": [job]})
+          print("submit:", code, payload.decode()[:300])
+          assert code == 200
+          deadline = time.time() + 760
+          while time.time() < deadline:
+              code, payload = req("GET", f"/desktop/batch/{batch_id}")
+              d = json.loads(payload)
+              if d["status"] == "complete":
+                  cell = d["results"][0]
+                  r0 = cell["result"]
+                  steps = r0.get("steps") or []
+                  print("cell:", cell["job_id"])
+                  print("category:", r0["category"])
+                  if steps:
+                      print("step stdout tail:", steps[-1].get("stdout", "")[-300:])
+                  arts = r0.get("artifacts") or []
+                  print("artifact count:", len(arts))
+                  for a in arts:
+                      acode, adata = req("GET", f"/desktop/artifact/{a['artifact_id']}")
+                      print("artifact download:", acode, adata.decode(errors="replace"))
+                  assert r0["category"] == "success", r0
+                  req("GET", f"/desktop/batch/{batch_id}?consume=true")
+                  print("smoke verdict: PASS")
+                  sys.exit(0)
+              print(f"pending — {d['remaining']} cell(s) remaining, waiting…")
+              time.sleep(10)
+          print("TIMEOUT waiting for", batch_id)
+          sys.exit(1)
+          EOF
