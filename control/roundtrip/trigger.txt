@@ -1,1 +1,1 @@
-roundtrip trigger v1 — 2026-11-28T09:30Z (auto-trigger for runner-macos + relay-smoke)
+roundtrip trigger v2 — 2026-11-28T10:05Z (gitignore fix: allow control/roundtrip/results/*.log; auto-trigger re-run)

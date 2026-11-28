@@ -44,6 +44,9 @@ logs/
 *.log
 ci-logs/
 *.trace
+# round-trip smoke logs are CI-produced, scrubbed of secrets by tools/smoke/ (statuses,
+# hashes, relay host only) — allow them in history
+!control/roundtrip/results/*.log
 
 # --- secrets & credentials ---
 .env

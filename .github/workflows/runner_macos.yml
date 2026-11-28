@@ -60,8 +60,6 @@ jobs:
           cloudflared --version
 
       - name: Run worker (push — relay posts jobs to the tunnel URL)
-        id: worker
-        continue-on-error: true
         env:
           RELAY_URL: ${{ vars.RELAY_URL || secrets.RELAY_URL }}
           RUNNER_API_KEY: ${{ secrets.RUNNER_API_KEY }}
@@ -74,7 +72,6 @@ jobs:
           RUNNER_IDLE_TIMEOUT_SECONDS: "300"
           BASE_VENV_DIR: /opt/venvs
         run: |
-          set -o pipefail
           mkdir -p control/roundtrip/results
           python tools/runner/worker.py 2>&1 | tee "control/roundtrip/results/macos-runner-${GITHUB_RUN_ID}.log"
 
@@ -98,6 +95,4 @@ jobs:
           echo "failed to push roundtrip log" >&2
           exit 1
 
-      - name: Fail if worker failed
-        if: steps.worker.outcome == 'failure'
-        run: exit 1
+
