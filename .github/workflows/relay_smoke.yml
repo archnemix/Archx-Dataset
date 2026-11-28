@@ -4,7 +4,8 @@ name: relay-smoke
 # Runs automatically when control/roundtrip/trigger.txt changes (edit + push it),
 # or manually via Run workflow. The full round-trip log is committed back to
 # this branch at control/roundtrip/results/relay-smoke-<run_id>.log.
-# Never prints keys (statuses, hashes and the relay host only).
+# Never prints values stored in secrets or variables — statuses, hashes and
+# set/unset-style booleans only, never the config values themselves.
 on:
   workflow_dispatch:
   push:

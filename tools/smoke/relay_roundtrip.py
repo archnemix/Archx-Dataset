@@ -6,7 +6,8 @@ batch, polls for the verdict, downloads the artifact, verifies it, consumes
 the batch. Every line is printed with a timestamp so CI can tee this into a
 committed log file under control/roundtrip/results/.
 
-Exit code 0 = PASS, 1 = FAIL. Never prints keys (RELAY_URL host only).
+Exit code 0 = PASS, 1 = FAIL. Never prints values stored in secrets or
+variables — only set/unset-style booleans, statuses and hashes.
 """
 import hashlib
 import json
@@ -34,8 +35,9 @@ if missing:
     log("Set them in repo Settings → Secrets and variables → Actions "
         "(RELAY_URL may be a variable or a secret).")
     sys.exit(1)
-log("relay host: " + (urllib.parse.urlparse(base).hostname or "<unparseable>"))
-if urllib.parse.urlparse(base).path in ("", "/"):
+_has_prefix = urllib.parse.urlparse(base).path not in ("", "/")
+log(f"RELAY_URL set: {'yes' if base else 'NO'}; mount prefix present: {'yes' if _has_prefix else 'NO'}")
+if not _has_prefix:
     log("WARN — RELAY_URL has no path; the relay mounts its API under /dataset_verification "
         "(expected something like https://<space>.hf.space/dataset_verification)")
 
@@ -50,14 +52,13 @@ def req(method, path, body=None):
         with urllib.request.urlopen(r, timeout=30) as resp:
             return resp.status, resp.read()
     except urllib.error.HTTPError as e:
-        body = e.read().decode(errors="replace")[:300]
         hint = ""
         if e.code == 404 and urllib.parse.urlparse(base).path in ("", "/"):
             hint = " — RELAY_URL is missing the mount prefix (expected something like https://<space>.hf.space/dataset_verification)"
-        log(f"HTTP {e.code} on {method} {path}: {body}{hint}")
+        log(f"HTTP {e.code} on {method} {path}{hint}")
         raise SystemExit(1)
-    except urllib.error.URLError as e:
-        log(f"NETWORK error on {method} {path}: {e.reason}")
+    except urllib.error.URLError:
+        log(f"NETWORK error on {method} {path}")
         raise SystemExit(1)
 
 

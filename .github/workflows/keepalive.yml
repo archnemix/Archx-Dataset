@@ -27,5 +27,8 @@ jobs:
           RELAY_URL: ${{ vars.RELAY_URL }}
         run: |
           ROOT="${RELAY_URL%/dataset_verification}"
-          curl -fsS -m 30 "${ROOT}/health" && echo " <- space root ok" || true
-          curl -fsS -m 30 "${RELAY_URL}/health" && echo " <- project health ok" || true
+          # print only HTTP status codes — never the URL (it is a configured value)
+          ROOT_CODE=$(curl -s -o /dev/null -w "%{http_code}" -m 30 "${ROOT}/health" || true)
+          echo "space root health http: ${ROOT_CODE:-000}"
+          PROJ_CODE=$(curl -s -o /dev/null -w "%{http_code}" -m 30 "${RELAY_URL}/health" || true)
+          echo "project health http: ${PROJ_CODE:-000}"

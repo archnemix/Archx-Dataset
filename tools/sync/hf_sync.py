@@ -118,7 +118,7 @@ def main():
             # HF Storage Buckets (hf CLI v1.x): sync the batch dir into the bucket.
             # Destination: hf://buckets/<namespace>/<bucket>/<hf_path-without-archnemix-prefix>/<run_id>/
             dest = f"hf://buckets/{bucket}/{cfg['hf_path'].split('/', 1)[1] if cfg['hf_path'].startswith('archnemix/') else cfg['hf_path']}/{cfg['run_id']}"
-            print(f"hf_sync: hf CLI found; syncing to {dest}")
+            print("hf_sync: hf CLI found; starting bucket sync")
             r = subprocess.run(["hf", "buckets", "sync", str(batch), dest],
                                capture_output=True, text=True, timeout=3600,
                                env={**os.environ, "HF_TOKEN": token})
