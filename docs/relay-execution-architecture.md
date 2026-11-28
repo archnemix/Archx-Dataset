@@ -160,3 +160,31 @@ After acceptance: write to `staging/` (ephemeral) → `control/upload_request.js
   are **never** returned to callers, only to the push engine).
 - `tools/agent/relay_client.py` reads `AGENT_API_KEY`; worker reads `RUNNER_API_KEY`
   and `RELAY_URL` only.
+
+## 9. Pull mode (default since 2026-11-28) — push is legacy
+
+Production evidence (2026-11-28, macOS runner, batch_smoke_1795871817): the relay
+accepted registration, then every push to the runner's Cloudflare quick tunnel
+landed as nothing — the runner saw zero jobs, its cells sat queued, the worker
+flipped unresponsive, and the batch stalled until the agent timed out. The
+runner→HF direction (register, poll, health) was proven healthy in the same run.
+
+**Pull mode** removes the HF→runner hop entirely:
+
+- Runner registers with an opaque `pull://<worker_id>/<token>` URL (no inbound
+  endpoint, no cloudflared). The relay stores `pull_mode: true` on the worker and
+  never pushes to it.
+- Runner polls `POST /worker/next {worker_id, url, limit}` every `RUNNER_POLL_SECONDS`
+  (default 2). The relay claims the oldest queued cells eligible for that worker —
+  atomically, under the same lock, with the same `claim_deadline` requeue semantics
+  as push claims.
+- A 409 from `/worker/next` means a newer runner generation superseded this one —
+  the worker drains and exits cleanly.
+- Crash recovery is unchanged (expired claims are requeued; a dead runner's cells
+  are picked up by the next poll).
+- Everything else is identical: batches, artifacts, receipts, the artifact sha256
+  contract, the agent's submit→poll→download→consume loop, and the two audience keys.
+
+Push mode remains available via `RUNNER_MODE=push` (e.g. on infrastructure where the
+inbound hop is proven), but it is no longer the default anywhere, and the runner
+workflows no longer install cloudflared.

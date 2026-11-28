@@ -1,7 +1,7 @@
 name: runner-linux
 
 # Archx v4 verification runner — Linux. NO HF_TOKEN by design.
-# Pure push: the worker opens a Cloudflare quick tunnel (no account, no secrets);
+# Pull mode (default): no inbound tunnel — the worker polls {RELAY_URL}/worker/next.
 # the relay POSTs jobs to that tunnel URL. No polling, no SSE. The 6-hour generation
 # ends, a new one registers, and the relay pushes a /shutdown to the old tunnel.
 on:
@@ -59,15 +59,9 @@ jobs:
           done
           sudo chmod -R a+rwX /opt/venvs
 
-      - name: Install cloudflared (quick tunnel — no account, no secrets)
-        run: |
-          curl -sSfL -o /tmp/cloudflared https://github.com/cloudflare/cloudflared/releases/download/2026.11.2/cloudflared-linux-amd64
-          sudo install -m 0755 /tmp/cloudflared /usr/local/bin/cloudflared
-          cloudflared --version
-
-      - name: Run worker (push — relay posts jobs to the tunnel URL)
+      - name: Run worker (pull — polls the relay, no inbound tunnel)
         env:
-          RELAY_URL: ${{ vars.RELAY_URL }}
+          RELAY_URL: ${{ vars.RELAY_URL || secrets.RELAY_URL }}
           RUNNER_API_KEY: ${{ secrets.RUNNER_API_KEY }}
           RUNNER_ID: "1"
           RUNNER_OS: linux

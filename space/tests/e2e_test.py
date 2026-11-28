@@ -12,6 +12,8 @@ Covers:
      SIGKILLed, reboot -> cell requeued -> completed by a real worker
   6. supersede: re-register same worker_id with a new url -> old intake gets /shutdown
   7. consume batch -> status complete, remaining 0
+  8. pull mode: worker registers pull:// (no inbound tunnel), claims via /worker/next,
+     executes, reports, batch complete
 """
 import hashlib
 import json
@@ -76,7 +78,20 @@ def start_worker(name, runner_id, runner_os, port, tags="python-3.11,python-3.12
                RUNNER_ID=str(runner_id), RUNNER_OS=runner_os,
                RUNTIME_TAGS=tags, RUNNER_PORT=str(port),
                RUNNER_LOCAL_URL=f"http://127.0.0.1:{port}",
+               RUNNER_MODE="push",
                MAX_CONCURRENT_JOBS="4", RUNNER_LIFETIME_SECONDS="240",
+               BASE_VENV_DIR="/tmp/relay_v4_novenv")
+    logf = open(f"/tmp/relay_v4_{name}.log", "w")
+    return subprocess.Popen([sys.executable, os.path.join(REPO, "tools", "runner", "worker.py")],
+                            env=env, cwd=REPO, stdout=logf, stderr=subprocess.STDOUT)
+
+def start_worker_pull(name, runner_id, runner_os, tags="python-3.12"):
+    env = dict(os.environ,
+               RELAY_URL=BASE, RUNNER_API_KEY="runner-key",
+               RUNNER_ID=str(runner_id), RUNNER_OS=runner_os,
+               RUNTIME_TAGS=tags, RUNNER_MODE="pull", RUNNER_POLL_SECONDS="1",
+               MAX_CONCURRENT_JOBS="2", RUNNER_LIFETIME_SECONDS="240",
+               RUNNER_IDLE_TIMEOUT_SECONDS="120",
                BASE_VENV_DIR="/tmp/relay_v4_novenv")
     logf = open(f"/tmp/relay_v4_{name}.log", "w")
     return subprocess.Popen([sys.executable, os.path.join(REPO, "tools", "runner", "worker.py")],
@@ -271,6 +286,24 @@ def main():
                  interval=0.5)
         bh_sup.stop()
         ok.append("supersede -> /shutdown pushed to old generation")
+
+        # ---- pull mode: no tunnel, claims via /worker/next ----
+        req("POST", "/desktop/batch",
+            {"batch_id": "batch_v4_pull",
+             "jobs": [{"job_id": "job_pull1", "platform": "linux", "runtime": "python-3.12",
+                       "files": {"main.py": "print('pull-ok')\n"},
+                       "entry_point": "python main.py", "timeout": 60}]})
+        pull_worker = start_worker_pull("pull1", 21, "linux", tags="python-3.12")
+        try:
+            wait_for(lambda: req("GET", "/desktop/batch/batch_v4_pull")["status"] == "complete",
+                     120, "pull-mode cell completed", interval=2.0)
+            ok.append("pull mode: /worker/next claim -> execute -> result -> complete")
+        finally:
+            pull_worker.terminate()
+            try:
+                pull_worker.wait(timeout=15)
+            except Exception:
+                pull_worker.kill()
 
         fin2 = req("GET", "/desktop/batch/batch_v4_crash", query="consume=true")
         assert fin2["status"] == "complete"

@@ -55,7 +55,10 @@ desktop_auth = _auth(AGENT_API_KEY)
 
 def _check_push_url(url: str) -> str | None:
     """Quick tunnels are the supported push target. PUSH_URL_HOST_SUFFIX='*' disables
-    the check (local dev/tests only)."""
+    the check (local dev/tests only). Pull-mode workers register an opaque pull://
+    token instead of a reachable URL."""
+    if url.startswith("pull://") and len(url) > len("pull://") + 8:
+        return None
     suffix = _os.getenv("PUSH_URL_HOST_SUFFIX", ".trycloudflare.com")
     if suffix == "*":
         return None
@@ -122,6 +125,24 @@ def worker_register(body: WorkerRegisterRequest):
         threading.Thread(target=push_shutdown, args=(old_url, RUNNER_API_KEY),
                          daemon=True).start()
     return public
+
+@router.post("/worker/next", dependencies=[Depends(worker_auth)])
+def worker_next(body: dict):
+    try:
+        worker_id = int(body.get("worker_id") or 0)
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=422, detail="worker_id must be an int")
+    url = str(body.get("url") or "")
+    if not worker_id or not url:
+        raise HTTPException(status_code=422, detail="worker_id and url are required")
+    try:
+        limit = int(body.get("limit", 1))
+    except (TypeError, ValueError):
+        limit = 1
+    cells = store.claim_next(worker_id, url, limit=max(1, min(limit, 16)))
+    if cells is None:
+        raise HTTPException(status_code=409, detail="url mismatch for this worker instance")
+    return {"cells": cells}
 
 @router.post("/worker/result", dependencies=[Depends(worker_auth)])
 def worker_result(body: ResultObject, worker_id: int = Query(...), url: str = Query(...)):

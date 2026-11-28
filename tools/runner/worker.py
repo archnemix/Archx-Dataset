@@ -46,6 +46,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -57,6 +58,8 @@ RUNNER_ID = int(os.environ.get("RUNNER_ID", "1"))
 RUNNER_OS = os.environ.get("RUNNER_OS", sys.platform)
 RUNNER_PORT = int(os.environ.get("RUNNER_PORT", "8788"))
 CLOUDFLARED_BIN = os.environ.get("CLOUDFLARED_BIN", "cloudflared")
+RUNNER_MODE = os.environ.get("RUNNER_MODE", "pull").lower()   # pull (default) | push (legacy)
+RUNNER_POLL_SECONDS = float(os.environ.get("RUNNER_POLL_SECONDS", "2"))
 RUNNER_LOCAL_URL = os.environ.get("RUNNER_LOCAL_URL", "").rstrip("/")   # dev escape hatch
 LIFETIME = int(os.environ.get("RUNNER_LIFETIME_SECONDS", "20400"))
 MAX_CONCURRENT = int(os.environ.get("MAX_CONCURRENT_JOBS", "4"))
@@ -373,6 +376,46 @@ def start_cloudflared(port: int):
 
 # ---------------- main loop ----------------
 
+def free_slots():
+    with _activity_lock:
+        inflight = _inflight
+    return max(0, MAX_CONCURRENT - inflight - _job_queue.qsize())
+
+def _note_activity():
+    global _last_activity
+    with _activity_lock:
+        _last_activity = time.time()
+
+def puller(deadline):
+    """Pull mode: poll the relay for cells (no inbound tunnel at all)."""
+    errors = 0
+    while not _shutdown_flag.is_set():
+        if _draining.is_set():
+            return
+        try:
+            resp = relay("POST", "/worker/next",
+                         {"worker_id": RUNNER_ID, "url": RUNNER_URL, "limit": free_slots()},
+                         timeout=10)
+            errors = 0
+            cells = resp.get("cells", [])
+            for cell in cells:
+                _job_queue.put(cell)
+            if cells:
+                _note_activity()
+        except urllib.error.HTTPError as e:
+            if e.code == 409:
+                log("url mismatch — superseded by a newer runner generation; draining")
+                _draining.set()
+                return
+            errors += 1
+            if errors in (1, 5, 20) or errors % 60 == 0:
+                log(f"pull failed (HTTP {e.code}) — retrying")
+        except Exception as e:
+            errors += 1
+            if errors in (1, 5, 20) or errors % 60 == 0:
+                log(f"pull failed ({e.__class__.__name__}) — retrying")
+        time.sleep(RUNNER_POLL_SECONDS)
+
 def consumer(deadline: float):
     while True:
         if _shutdown_flag.is_set() and _job_queue.empty():
@@ -404,23 +447,34 @@ def main():
     signal.signal(signal.SIGTERM, _sig_handler)
     signal.signal(signal.SIGINT, _sig_handler)
 
-    server = start_intake_server(RUNNER_PORT)
-    log(f"intake listening on 127.0.0.1:{RUNNER_PORT}")
-
-    cf_proc = None
-    if RUNNER_LOCAL_URL:
-        RUNNER_URL = RUNNER_LOCAL_URL
-        log(f"DEV MODE — registering local URL {RUNNER_URL} (cloudflared skipped)")
+    if RUNNER_MODE == "pull":
+        RUNNER_URL = f"pull://{RUNNER_ID}/{secrets.token_hex(8)}"
+        server = None
+        cf_proc = None
+        log("pull mode — no inbound tunnel; polling /worker/next")
     else:
-        cf_proc, RUNNER_URL = start_cloudflared(RUNNER_PORT)
+        server = start_intake_server(RUNNER_PORT)
+        log(f"intake listening on 127.0.0.1:{RUNNER_PORT}")
+        if RUNNER_LOCAL_URL:
+            RUNNER_URL = RUNNER_LOCAL_URL
+            cf_proc = None
+            log(f"DEV MODE — registering local URL {RUNNER_URL} (cloudflared skipped)")
+        else:
+            cf_proc, RUNNER_URL = start_cloudflared(RUNNER_PORT)
 
     try:
         relay("POST", "/worker/register",
               {"worker_id": RUNNER_ID, "url": RUNNER_URL, "environment": env_desc},
               timeout=30)
-        log(f"registered as {RUNNER_URL}; lifetime {LIFETIME}s")
+        if RUNNER_MODE == "pull":
+            log(f"registered as worker {RUNNER_ID} (pull mode); lifetime {LIFETIME}s")
+            threading.Thread(target=puller, args=(deadline,), name="puller",
+                             daemon=True).start()
+        else:
+            log(f"registered as {RUNNER_URL}; lifetime {LIFETIME}s")
     except Exception as e:
-        server.shutdown()
+        if server is not None:
+            server.shutdown()
         if cf_proc:
             cf_proc.terminate()
         sys.exit(f"relay registration failed: {e.__class__.__name__}: {e}")
@@ -436,7 +490,7 @@ def main():
             with _activity_lock:
                 idle_for = time.time() - _last_activity if _inflight == 0 else 0.0
             if _job_queue.empty() and idle_for > IDLE_TIMEOUT:
-                log(f"no work pushed for {IDLE_TIMEOUT}s — exiting to save runner minutes "
+                log(f"no work received for {IDLE_TIMEOUT}s — exiting to save runner minutes "
                     f"(rerun via workflow_dispatch or next cron)")
                 break
             time.sleep(1.0)
@@ -453,10 +507,11 @@ def main():
             log("reported done")
         except Exception:
             pass
-        try:
-            server.shutdown()
-        except Exception:
-            pass
+        if server is not None:
+            try:
+                server.shutdown()
+            except Exception:
+                pass
         if cf_proc:
             cf_proc.terminate()
     return 0

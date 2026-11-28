@@ -1,7 +1,7 @@
 name: runner-windows
 
 # Archx v4 verification runner — Windows. NO HF_TOKEN by design.
-# Pure push: Cloudflare quick tunnel (no account, no secrets); relay POSTs jobs to it.
+# Pull mode (default): no inbound tunnel at all — the worker polls {RELAY_URL}/worker/next.
 on:
   schedule:
     - cron: "10 */5 * * *"
@@ -50,17 +50,9 @@ jobs:
             try { & py "-$($V)" -m venv --copies "C:\venvs\venv-$V" } catch { & python -m venv --copies "C:\venvs\venv-$V" }
           }
 
-      - name: Install cloudflared (quick tunnel — no account, no secrets)
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path C:\cloudflared | Out-Null
-          Invoke-WebRequest -Uri "https://github.com/cloudflare/cloudflared/releases/download/2026.11.2/cloudflared-windows-amd64.exe" -OutFile "C:\cloudflared\cloudflared.exe"
-          "C:\cloudflared" | Out-File -FilePath $env:GITHUB_PATH -Append
-          C:\cloudflared\cloudflared.exe --version
-
-      - name: Run worker (push — relay posts jobs to the tunnel URL)
+      - name: Run worker (pull — polls the relay, no inbound tunnel)
         env:
-          RELAY_URL: ${{ vars.RELAY_URL }}
+          RELAY_URL: ${{ vars.RELAY_URL || secrets.RELAY_URL }}
           RUNNER_API_KEY: ${{ secrets.RUNNER_API_KEY }}
           RUNNER_ID: "4"
           RUNNER_OS: windows

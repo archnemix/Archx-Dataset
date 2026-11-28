@@ -276,6 +276,8 @@ class Store:
                 continue
             if self.push_failures.get(wid, 0) >= self.max_push_failures:
                 continue
+            if w.get("pull_mode"):
+                continue   # polls /worker/next instead of receiving pushes
             env = w.get("environment", {})
             if env.get("platform") != meta.platform:
                 continue
@@ -289,6 +291,57 @@ class Store:
                     or (inflight == best_inflight and wid < best["worker_id"])):
                 best, best_inflight = w, inflight
         return best
+
+    def claim_next(self, worker_id: int, url: str, limit: int = 1):
+        """Pull-mode claim: a registered worker asks for its next cell(s).
+        Returns the payload list, or None when the (worker_id, url) pair is not
+        the currently registered generation (router maps that to 409)."""
+        with self.lock:
+            w = self.workers.get(worker_id)
+            if not w or w.get("url") != url:
+                return None
+            if w.get("reported_done"):
+                return []
+            self._expire_claims_locked()
+            env = w.get("environment", {}) or {}
+            runtimes = set(env.get("runtimes", []))
+            inflight = sum(1 for j in self.jobs.values()
+                           if j.status == "claimed" and j.claimed_by == worker_id)
+            remaining = max(0, int(env.get("max_concurrent_jobs", 1)) - inflight)
+            limit = max(0, min(int(limit), remaining))
+            out = []
+            if limit <= 0:
+                return out
+            t = now()
+            candidates = [(m.submitted_at, jid, m) for jid, m in self.jobs.items()
+                          if m.status == "queued"]
+            candidates.sort(key=lambda x: x[0])
+            for _, jid, meta in candidates:
+                if len(out) >= limit:
+                    break
+                if env.get("platform") != meta.platform:
+                    continue
+                if meta.runtime not in runtimes:
+                    continue
+                payload = self._load_json(f"jobs/{jid}.json")
+                if payload is None:
+                    self._complete_cell_locked(meta, {
+                        "job_id": meta.job_id, "exit_code": 1, "timed_out": False,
+                        "category": "infra_failure", "steps": [], "filesystem_state": None,
+                        "artifacts": [], "failure_reason": "payload missing"})
+                    self._push_next.pop(jid, None)
+                    continue
+                meta.status = "claimed"
+                meta.claimed_by = worker_id
+                meta.claimed_worker_url = url
+                meta.claimed_at = t
+                meta.claim_deadline = t + meta.timeout + self.claim_buffer
+                self._push_next.pop(jid, None)
+                out.append(payload)
+            if out:
+                self._flush_state_locked()
+                self._event("cells_claimed", count=len(out), mode="pull", worker_id=worker_id)
+            return out
 
     def _settle_push(self, job_id: str, worker_id: int, url: str, ok: bool):
         with self.lock:
@@ -389,7 +442,8 @@ class Store:
             superseded = bool(prev and prev.get("url") != url)
             self.workers[worker_id] = {
                 "worker_id": worker_id, "url": url, "environment": environment,
-                "registered_at": now(), "last_seen_at": now(), "reported_done": False}
+                "registered_at": now(), "last_seen_at": now(), "reported_done": False,
+                "pull_mode": url.startswith("pull://")}
             self.push_failures[worker_id] = 0
             # a fresh runner may match everything queued so far
             for jid, meta in self.jobs.items():

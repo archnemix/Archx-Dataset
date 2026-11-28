@@ -2,7 +2,7 @@ name: runner-macos
 
 # Archx v4 verification runner — macOS. NO HF_TOKEN by design.
 # 10x minute multiplier: keep macOS cells OS-specific.
-# Pure push: Cloudflare quick tunnel (no account, no secrets); relay POSTs jobs to it.
+# Pull mode (default): no inbound tunnel at all — the worker polls {RELAY_URL}/worker/next.
 #
 # Triggers on manual dispatch, or automatically when control/roundtrip/trigger.txt
 # changes (edit + push it) — used for the live round-trip test. The worker log is
@@ -63,15 +63,7 @@ jobs:
           done
           sudo chmod -R a+rwX /opt/venvs
 
-      - name: Install cloudflared (quick tunnel — no account, no secrets)
-        run: |
-          # macos-latest is Apple Silicon; for Intel (macos-13) use cloudflared-darwin-amd64.tgz
-          curl -sSfL -o /tmp/cloudflared.tgz https://github.com/cloudflare/cloudflared/releases/download/2026.11.2/cloudflared-darwin-arm64.tgz
-          mkdir -p /tmp/cf && tar -xzf /tmp/cloudflared.tgz -C /tmp/cf
-          sudo install -m 0755 /tmp/cf/cloudflared /usr/local/bin/cloudflared
-          cloudflared --version
-
-      - name: Run worker (push — relay posts jobs to the tunnel URL)
+      - name: Run worker (pull — polls the relay, no inbound tunnel)
         shell: bash {0}
         env:
           RELAY_URL: ${{ vars.RELAY_URL || secrets.RELAY_URL }}
