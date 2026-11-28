@@ -1,0 +1,28 @@
+id: reasoning.hypothesis_abduction
+version: 1.0.0
+domain: reasoning
+task_family: abduction
+name: Reason through conditions to a hypothesis
+description: Given scattered observations/conditions, generate and rank hypotheses; verified by constraint satisfaction and discriminating-evidence tests.
+languages: []
+verification_profile: symbolic_math
+oracle: consensus
+difficulty_ladder: [single_cause, competing_hypotheses, confounded, underdetermined, adversarial_distractors]
+capabilities: [abductive_reasoning, evidence_weighting, uncertainty]
+sources:
+  - kind: constructed_scenarios_with_ground_truth
+    share_cap: 0.6
+    license_allowlist: [internal]
+  - kind: science_literature_adapted
+    share_cap: 0.4
+    license_allowlist: [CC-BY, CC0-1.0, public_domain_us]
+splits: {train: 0.85, eval: 0.1, dev: 0.05}
+quota:
+  default: {single_cause: 1500, competing_hypotheses: 1200, confounded: 800, underdetermined: 400}
+decontamination:
+  against: [mmlu, arc, gpqa]
+  max_ngram_overlap: 0.05
+temporality: {snapshot_pinned: true, reverify_every_days: 365, volatility: evergreen}
+output_format: {style: structured_qa, max_context_tokens: 8192, supports_multiturn: false}
+constraints: {pii_scan: true, secret_scan: false, template_share_cap: 0.05, max_source_share: 0.1, negative_samples_allowed: false}
+notes: Verified samples must include the minimal discriminating test that separates top hypotheses; ground truth is constructed, not vibes.

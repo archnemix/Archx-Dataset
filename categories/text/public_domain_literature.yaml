@@ -1,0 +1,42 @@
+id: text.public_domain_literature
+version: 1.0.0
+domain: text
+task_family: literature
+name: Structured public-domain literature (novels, stories)
+description: Public-domain novels/short fiction, cleaned and segmented (book/part/chapter/scene/paragraph), with derived tasks (continuation, analysis, summarization). Rights-verified per jurisdiction.
+languages:
+  - {id: en, tier: T1}
+  - {id: fr, tier: T2}
+  - {id: de, tier: T2}
+  - {id: es, tier: T2}
+  - {id: it, tier: T2}
+  - {id: pt, tier: T2}
+  - {id: ru, tier: T2}
+verification_profile: public_domain_span
+oracle: span_license
+difficulty_ladder: [continuation, style_transfer, character_analysis, plot_summary, thematic_analysis, unseen_scene_writing]
+capabilities: [creative_writing, long_context, style, narrative_structure]
+sources:
+  - kind: project_gutenberg
+    share_cap: 0.8
+    license_allowlist: [public_domain_us, cc0, cc_by]
+    filters: {jurisdiction_us: true, strip_gutenberg_boilerplate: true}
+  - kind: other_pd_libraries
+    share_cap: 0.2
+    license_allowlist: [public_domain_us, cc0]
+quota:
+  en: {continuation: 3000, plot_summary: 2000, character_analysis: 1500, thematic_analysis: 1000, unseen_scene_writing: 1000}
+  fr: {continuation: 800, plot_summary: 500}
+  de: {continuation: 800, plot_summary: 500}
+splits: {train: 0.9, eval: 0.07, dev: 0.03}
+decontamination:
+  against: [books3_overlap_audit]
+  max_ngram_overlap: 0.0
+temporality: {snapshot_pinned: true, reverify_every_days: 365, volatility: evergreen}
+output_format: {style: chat_instruct, max_context_tokens: 65536, supports_multiturn: false}
+constraints: {pii_scan: false, secret_scan: false, template_share_cap: 0.05, max_source_share: 0.02, negative_samples_allowed: false}
+notes: |
+  Rights nuance: Project Gutenberg "public domain in the US" is NOT public domain worldwide.
+  Ship a per-work license file with jurisdiction of verification. Boilerplate stripping must
+  remove headers/footers and license text. Derived tasks are generated from the canonical
+  segmented text, never from reputation ("famous last line" quotes) — quote limits respected.

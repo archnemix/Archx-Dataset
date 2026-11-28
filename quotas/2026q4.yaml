@@ -1,0 +1,25 @@
+# Quota targets — 2026 Q4 seeding phase
+# Engine rebalances automatically: production below target -> lane priority raised.
+# Units = verified samples per cell.
+code.generation_scratch:
+  python: {function_single: 4000, function_multi_step: 3000, class_design: 1500}
+  javascript: {function_single: 2000, function_multi_step: 1500}
+code.bug_solving:
+  python: {single_line_guard: 1500, localized_multi_hunk: 1500, cross_file: 700}
+  go: {single_line_guard: 600, localized_multi_hunk: 600}
+code.defensive_coding:
+  python: {input_validation: 1000, injection_safety: 800}
+code.adversarial_security:
+  python: {obvious_cwe: 800, multi_step_taint: 600}
+code.project_level:
+  python: {two_file_feature: 400, cross_module_refactor: 300}
+reasoning.hypothesis_abduction:
+  default: {single_cause: 1500, competing_hypotheses: 1200, confounded: 800}
+reasoning.deductive_conclusion:
+  default: {single_step: 2000, multi_step_chain: 2000, counterfactual: 400}
+reasoning.math_verified:
+  default: {algebra: 2000, combinatorics: 1000, applied: 800}
+text.public_domain_literature:
+  en: {continuation: 3000, plot_summary: 2000, character_analysis: 1500}
+text.encyclopedic_verified:
+  en: {single_fact: 4000, multi_hop: 2000, technical_reference: 2000}

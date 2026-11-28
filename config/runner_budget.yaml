@@ -1,0 +1,20 @@
+# Runner fleet budget — hard cap 5 concurrent runners (any plan)
+max_concurrent_runners: 5
+allocation:
+  linux:   2   # cheapest minutes; primary workhorse
+  windows: 1
+  macos:   1   # 10x minute multiplier on private repos — portability gates only
+  spare:   1   # burst / disaster replacement
+policies:
+  - runners stop claiming at RUNNER_LIFETIME_SECONDS=20400 (5h40m)
+  - runners EXIT EARLY after RUNNER_IDLE_TIMEOUT_SECONDS with no pushed work
+    (linux/windows 600s, macos 300s) — GitHub bills wall-clock, idle waiting is pure cost
+  - macOS runner is workflow_dispatch-ONLY (10x minutes) until macOS cells exist routinely
+  - cron every 5h per OS; supersede handled by relay (same worker_id, new URL)
+  - concurrency group runner-<os>, cancel-in-progress: false (queue generations)
+  - macOS jobs must justify portability scope; default routing prefers linux
+  - no workflow outside these five may consume Actions minutes without owner sign-off
+runtime_tags:
+  linux:   [python-3.12, python-3.11, node-22, java-21, go-1.23, rust-stable, gcc-14, dotnet-8, nasm]
+  windows: [python-3.12, node-22, java-21, dotnet-8]
+  macos:   [python-3.12, node-22, rust-stable]

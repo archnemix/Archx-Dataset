@@ -1,0 +1,49 @@
+id: code.generation_scratch
+version: 1.0.0
+domain: code
+task_family: generation
+name: Code generation from scratch
+description: Write new functions/classes/CLIs from a spec. Verified by execution, never by eye.
+languages:
+  - {id: python, tier: T1, toolchain: cpython-3.12, min_exec_depth: matrix_3os}
+  - {id: javascript, tier: T1, toolchain: node-22, min_exec_depth: matrix_3os}
+  - {id: typescript, tier: T1, toolchain: node-22, min_exec_depth: matrix_3os}
+  - {id: java, tier: T1, toolchain: temurin-21, min_exec_depth: matrix_3os}
+  - {id: go, tier: T1, toolchain: go-1.23, min_exec_depth: matrix_3os}
+  - {id: rust, tier: T1, toolchain: stable, min_exec_depth: matrix_3os}
+  - {id: cpp, tier: T1, toolchain: gcc-14, min_exec_depth: matrix_3os}
+  - {id: csharp, tier: T2, toolchain: dotnet-8, min_exec_depth: linux_exec}
+  - {id: ruby, tier: T2, toolchain: ruby-3.3, min_exec_depth: linux_exec}
+  - {id: php, tier: T2, toolchain: php-8.3, min_exec_depth: linux_exec}
+  - {id: swift, tier: T2, toolchain: swift-6, min_exec_depth: linux_exec}
+  - {id: kotlin, tier: T2, toolchain: kotlin-2, min_exec_depth: linux_exec}
+  - {id: haskell, tier: T3, toolchain: ghc-9, min_exec_depth: linux_exec}
+  - {id: elixir, tier: T3, toolchain: elixir-1.17, min_exec_depth: linux_exec}
+  - {id: lua, tier: T3, toolchain: lua-5.4, min_exec_depth: linux_exec}
+  - {id: r, tier: T3, toolchain: r-4.4, min_exec_depth: linux_exec}
+  - {id: julia, tier: T3, toolchain: julia-1.10, min_exec_depth: linux_exec}
+  - {id: sql, tier: T2, toolchain: sqlite-3, min_exec_depth: linux_exec}
+verification_profile: exec_3os
+oracle: generated_mutation_tested
+difficulty_ladder: [function_single, function_multi_step, class_design, cross_module, cli_tool, library_api]
+capabilities: [stdlib, algorithms, data_structures, io, error_handling, generics, async]
+sources:
+  - kind: synthetic_spec_program
+    share_cap: 0.4
+    license_allowlist: [internal]
+  - kind: oss_permissive_functions
+    share_cap: 0.6
+    license_allowlist: [MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, CC0-1.0]
+quota:
+  python: {function_single: 4000, function_multi_step: 3000, class_design: 1500, cross_module: 800, cli_tool: 500}
+  javascript: {function_single: 2000, function_multi_step: 1500, class_design: 700}
+  go: {function_single: 1200, function_multi_step: 800}
+  rust: {function_single: 1200, function_multi_step: 800}
+splits: {train: 0.9, eval: 0.07, dev: 0.03}
+decontamination:
+  against: [humaneval, mbpp, evalplus, bigcodebench, livecodebench]
+  max_ngram_overlap: 0.0
+temporality: {snapshot_pinned: true, reverify_every_days: 180, volatility: slow}
+output_format: {style: chat_instruct, max_context_tokens: 8192, supports_multiturn: false}
+constraints: {pii_scan: true, secret_scan: true, template_share_cap: 0.05, max_source_share: 0.02, negative_samples_allowed: true}
+notes: Golden-merge PRs preferred as seeds; generated specs must survive mutation testing of the generated oracle.

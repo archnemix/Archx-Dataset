@@ -1,0 +1,9 @@
+id: claim_web
+description: Text verified claim-by-claim against >=2 independent authoritative web sources. Volatile claims rejected or stamped.
+gates: [source_allowlist, license_check, pii_scrub, claim_extraction, retrieval, nli_entailment, citation_resolution, dedup]
+oracle: claim_citations
+min_sources_per_claim: 2
+entailment_threshold: 0.75
+claim_coverage_min: 0.95
+evergreen_only: true
+citation_resolve_check: true

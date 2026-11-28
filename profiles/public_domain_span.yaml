@@ -1,0 +1,8 @@
+id: public_domain_span
+description: Public-domain literature (e.g., Project Gutenberg US) — no execution; verification is rights + structuring integrity.
+gates: [license_jurisdiction_check, boilerplate_strip, encoding_normalize, chapter_segmentation, metadata_extract, dedup_vs_train, safety_scan]
+oracle: span_license
+allowed_licenses: [public_domain_us, cc0, cc_by]
+min_completeness: 0.98
+structure_levels: [book, part, chapter, scene, paragraph]
+apply_gutenberg_boilerplate_stripper: true

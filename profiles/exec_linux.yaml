@@ -1,0 +1,10 @@
+id: exec_linux
+description: Linux-only execution verification. For T3 languages where Windows/macOS CI is impractical; failures here are labeled, not hidden.
+gates: [parse, secret_scan, lint, build, tests, decontaminate]
+oracle: origin_ci_or_mutation_tested
+mutation_threshold: 0.6
+platforms: [linux]
+test_fallback: generated_mutation_tested
+reruns: 2
+network: false
+timeout_s: 120

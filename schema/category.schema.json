@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://archx.dataset/schema/category.schema.json",
+  "title": "Archx Category Manifest",
+  "description": "One manifest per category. The pipeline is generic: it reads the manifest and applies the declared gates. New category = new file, no pipeline changes.",
+  "type": "object",
+  "required": ["id", "version", "domain", "task_family", "name", "verification_profile", "difficulty_ladder", "sources", "quota", "splits", "decontamination", "constraints"],
+  "additionalProperties": false,
+  "properties": {
+    "id": {"type": "string", "pattern": "^[a-z]+(\\.[a-z_]+)+$", "description": "namespaced id, e.g. code.bug_solving"},
+    "version": {"type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$"},
+    "domain": {"enum": ["code", "reasoning", "text", "math", "science", "data", "tool_use", "agentic", "multilingual", "safety"]},
+    "task_family": {"type": "string", "description": "e.g. repair, generation, verification, inference, continuation, qa"},
+    "name": {"type": "string"},
+    "description": {"type": "string"},
+    "languages": {
+      "type": "array",
+      "items": {"type": "object", "required": ["id", "tier"], "additionalProperties": false,
+                "properties": {
+                  "id": {"type": "string"},
+                  "tier": {"enum": ["T1", "T2", "T3", "T4"], "description": "T1 mainstream -> T4 niche"},
+                  "toolchain": {"type": "string"},
+                  "min_exec_depth": {"enum": ["parse", "build", "linux_exec", "matrix_3os"]}}}},
+    "verification_profile": {"type": "string", "description": "id of a profile in profiles/, e.g. exec_3os, symbolic_math, claim_web"},
+    "oracle": {"enum": ["origin_ci", "generated_mutation_tested", "symbolic", "claim_citations", "span_license", "consensus", "none_label_only"]},
+    "difficulty_ladder": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+    "capabilities": {"type": "array", "items": {"type": "string"}, "description": "capability tags, e.g. async, generics, retrieval"},
+    "sources": {"type": "array", "minItems": 1, "items": {
+      "type": "object", "required": ["kind"], "additionalProperties": true,
+      "properties": {
+        "kind": {"type": "string"},
+        "filters": {"type": "object"},
+        "license_allowlist": {"type": "array", "items": {"type": "string"}},
+        "share_cap": {"type": "number", "minimum": 0, "maximum": 1}}}},
+    "quota": {"type": "object", "description": "target counts per difficulty cell; pipeline rebalances automatically",
+              "additionalProperties": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0}}},
+    "splits": {"type": "object", "required": ["train", "eval", "dev"],
+               "properties": {"train": {"type": "number"}, "eval": {"type": "number"}, "dev": {"type": "number"}}},
+    "decontamination": {"type": "object", "required": ["against"],
+                        "properties": {"against": {"type": "array", "items": {"type": "string"}},
+                                       "max_ngram_overlap": {"type": "number"}}},
+    "temporality": {"type": "object", "properties": {
+      "valid_from": {"type": "string"}, "expires_at": {"type": "string"},
+      "snapshot_pinned": {"type": "boolean"}, "reverify_every_days": {"type": "integer"},
+      "volatility": {"enum": ["evergreen", "slow", "volatile"]}}},
+    "output_format": {"type": "object", "properties": {
+      "style": {"enum": ["chat_instruct", "completion", "multiturn_agent", "structured_qa"]},
+      "max_context_tokens": {"type": "integer"},
+      "supports_multiturn": {"type": "boolean"}}},
+    "constraints": {"type": "object", "properties": {
+      "pii_scan": {"type": "boolean"}, "secret_scan": {"type": "boolean"},
+      "template_share_cap": {"type": "number"}, "max_source_share": {"type": "number"},
+      "negative_samples_allowed": {"type": "boolean"}},
+      "required": ["pii_scan", "secret_scan"]},
+    "notes": {"type": "string"}
+  }
+}

@@ -1,0 +1,7 @@
+id: symbolic_math
+description: Math/logic verified by symbolic re-evaluation (SymPy/SMT), not by string match.
+gates: [parse_problem, solve, sympy_reevaluate, independent_solver_agree, decontaminate]
+oracle: symbolic
+agreement: required_between_two_method_families
+numeric_tolerance: 1e-9
+timeout_s: 60

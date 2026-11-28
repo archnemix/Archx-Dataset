@@ -1,0 +1,11 @@
+id: exec_3os
+description: Full execution verification across Windows, Linux, macOS sandboxes. For T1/T2 mainstream languages.
+gates: [parse, secret_scan, lint, typecheck_if_typed, build, tests, platform_matrix, decontaminate]
+oracle: origin_ci_or_mutation_tested
+mutation_threshold: 0.7
+platforms: [linux, windows, macos]
+test_fallback: generated_mutation_tested
+min_fail_to_pass: 1
+reruns: 3
+network: false
+timeout_s: 120

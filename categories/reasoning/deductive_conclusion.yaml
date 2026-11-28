@@ -1,0 +1,28 @@
+id: reasoning.deductive_conclusion
+version: 1.0.0
+domain: reasoning
+task_family: deduction
+name: Deductive conclusions from given conditions
+description: Given explicit premises/conditions, derive the necessary conclusion. Verified symbolically (SAT/SMT/theorem-prover), never by plausibility.
+languages: []
+verification_profile: symbolic_math
+oracle: symbolic
+difficulty_ladder: [single_step, multi_step_chain, disjunctive, quantified, counterfactual, self_reference_free]
+capabilities: [deduction, constraint_propagation, formal_logic]
+sources:
+  - kind: constructed_formal_problems
+    share_cap: 0.7
+    license_allowlist: [internal]
+  - kind: formalized_textbook_problems
+    share_cap: 0.3
+    license_allowlist: [CC-BY, CC0-1.0, public_domain_us]
+splits: {train: 0.85, eval: 0.1, dev: 0.05}
+quota:
+  default: {single_step: 2000, multi_step_chain: 2000, disjunctive: 800, quantified: 800, counterfactual: 400}
+decontamination:
+  against: [mmlu, arc, gsm8k, math]
+  max_ngram_overlap: 0.05
+temporality: {snapshot_pinned: true, reverify_every_days: 365, volatility: evergreen}
+output_format: {style: structured_qa, max_context_tokens: 8192, supports_multiturn: false}
+constraints: {pii_scan: true, secret_scan: false, template_share_cap: 0.05, max_source_share: 0.1, negative_samples_allowed: false}
+notes: Proof/derivation stored with the answer; two independent solvers must agree; counterfactual branch must flip the conclusion.

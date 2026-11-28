@@ -1,0 +1,36 @@
+id: code.bug_solving
+version: 1.0.0
+domain: code
+task_family: repair
+name: Bug solving from real-world issue reports
+description: Issue/bug report + repo snapshot -> minimal patch. The SWE-bench discipline, generalized and license-clean.
+languages:
+  - {id: python, tier: T1, toolchain: cpython-3.12, min_exec_depth: matrix_3os}
+  - {id: javascript, tier: T1, toolchain: node-22, min_exec_depth: matrix_3os}
+  - {id: typescript, tier: T1, toolchain: node-22, min_exec_depth: matrix_3os}
+  - {id: go, tier: T1, toolchain: go-1.23, min_exec_depth: matrix_3os}
+  - {id: rust, tier: T1, toolchain: stable, min_exec_depth: matrix_3os}
+  - {id: java, tier: T1, toolchain: temurin-21, min_exec_depth: matrix_3os}
+verification_profile: exec_3os
+oracle: origin_ci
+difficulty_ladder: [single_line_guard, localized_multi_hunk, signature_mismatch, cross_file, stateful_repro, concurrency_fix, flaky_root_cause]
+capabilities: [debugging, root_cause, regression_prevention, reading_unfamiliar_code]
+sources:
+  - kind: github_issues_with_merged_fix
+    share_cap: 0.8
+    license_allowlist: [MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC]
+    filters: {require_green_ci: true, require_fail_to_pass_tests: true, max_patch_loc: 400}
+  - kind: synthetic_bug_injection
+    share_cap: 0.2
+splits: {train: 0.85, eval: 0.1, dev: 0.05}
+quota:
+  python: {single_line_guard: 1500, localized_multi_hunk: 1500, cross_file: 700, stateful_repro: 300}
+  typescript: {single_line_guard: 800, localized_multi_hunk: 800, cross_file: 300}
+  go: {single_line_guard: 600, localized_multi_hunk: 600}
+decontamination:
+  against: [swe_bench, swe_bench_verified, humaneval, bigcodebench, livecodebench]
+  max_ngram_overlap: 0.0
+temporality: {snapshot_pinned: true, reverify_every_days: 90, volatility: slow}
+output_format: {style: multiturn_agent, max_context_tokens: 131072, supports_multiturn: true}
+constraints: {pii_scan: true, secret_scan: true, template_share_cap: 0.05, max_source_share: 0.05, negative_samples_allowed: false}
+notes: FAIL_TO_PASS set re-derived from the merged PR; PASS_TO_PASS regression set mandatory; issue text scrubbed of author identity.
