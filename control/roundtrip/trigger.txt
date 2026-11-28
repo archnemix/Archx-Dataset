@@ -1,1 +1,1 @@
-roundtrip trigger v4 — 2026-11-28T13:15Z (secret/variable values fully scrubbed from prints; auto-trigger re-run)
+roundtrip trigger v5 — 2026-11-28T13:35Z (tolerant worker matching + raw struct dump for diagnosis; auto-trigger re-run)

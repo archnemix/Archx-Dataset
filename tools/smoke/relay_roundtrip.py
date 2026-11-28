@@ -63,6 +63,22 @@ def req(method, path, body=None):
 
 
 # ---- 1) wait for the worker to register (and be responsive) ----
+def _platform_of(w):
+    env = w.get("environment")
+    if isinstance(env, dict) and env.get("platform"):
+        return str(env["platform"]).lower()
+    return str(w.get("platform") or "").lower()
+
+def _status_of(w):
+    return str(w.get("status") or "online").lower()
+
+def _safe_worker(w):
+    env = w.get("environment") if isinstance(w.get("environment"), dict) else {}
+    return {"worker_id": w.get("worker_id"), "status": _status_of(w),
+            "platform": _platform_of(w), "os_version": env.get("os_version"),
+            "runtimes": env.get("runtimes"),
+            "registered_at": w.get("registered_at"), "last_seen_at": w.get("last_seen_at")}
+
 log(f"waiting up to {WORKER_WAIT}s for an online {WORKER_PLATFORM} worker…")
 deadline = time.time() + WORKER_WAIT
 worker = None
@@ -70,15 +86,16 @@ while time.time() < deadline:
     _code, payload = req("GET", "/desktop/status")
     d = json.loads(payload)
     workers = d.get("workers") or []
-    online = [w for w in workers
-              if (w.get("environment") or {}).get("platform") == WORKER_PLATFORM
-              and w.get("status") in ("idle", "busy")]
-    log(f"workers online={len(workers)} {WORKER_PLATFORM}={len(online)}")
-    if online:
-        worker = online[0]
-        env = worker.get("environment") or {}
-        log(f"worker registered: id={worker.get('worker_id')} status={worker.get('status')} "
-            f"platform={env.get('platform')} runtimes={env.get('runtimes')}")
+    macos = [w for w in workers
+             if _platform_of(w) in ("macos", "darwin", "osx", "macosx")
+             and _status_of(w) in ("idle", "busy", "online")]
+    log(f"workers online={len(workers)} {WORKER_PLATFORM}={len(macos)}")
+    if workers:  # print the (redacted) worker structs — runtime metadata, never config values
+        log("worker structs: " + json.dumps([_safe_worker(w) for w in workers]))
+    if macos:
+        worker = macos[0]
+        log(f"worker registered: id={worker.get('worker_id')} status={_status_of(worker)} "
+            f"platform={_platform_of(worker)}")
         break
     time.sleep(10)
 if worker is None:
