@@ -1,0 +1,73 @@
+name: runner-windows
+
+# Archx v4 verification runner — Windows. NO HF_TOKEN by design.
+# Pure push: Cloudflare quick tunnel (no account, no secrets); relay POSTs jobs to it.
+on:
+  schedule:
+    - cron: "10 */5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: none
+
+concurrency:
+  group: runner-windows
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: windows-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: |
+            3.10
+            3.11
+            3.12
+            3.13
+      - uses: actions/setup-node@v4
+        with:
+          node-version: |
+            18
+            20
+            22
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            6.0.x
+            8.0.x
+
+      - name: Build base venvs
+        run: |
+          New-Item -ItemType Directory -Force -Path C:\venvs | Out-Null
+          foreach ($V in @('3.10','3.11','3.12','3.13')) {
+            "python$($V.Replace('.',''))" 2>$null
+            try { & py "-$($V)" -m venv --copies "C:\venvs\venv-$V" } catch { & python -m venv --copies "C:\venvs\venv-$V" }
+          }
+
+      - name: Install cloudflared (quick tunnel — no account, no secrets)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path C:\cloudflared | Out-Null
+          Invoke-WebRequest -Uri "https://github.com/cloudflare/cloudflared/releases/download/2026.11.2/cloudflared-windows-amd64.exe" -OutFile "C:\cloudflared\cloudflared.exe"
+          "C:\cloudflared" | Out-File -FilePath $env:GITHUB_PATH -Append
+          C:\cloudflared\cloudflared.exe --version
+
+      - name: Run worker (push — relay posts jobs to the tunnel URL)
+        env:
+          RELAY_URL: ${{ vars.RELAY_URL }}
+          RUNNER_API_KEY: ${{ secrets.RUNNER_API_KEY }}
+          RUNNER_ID: "4"
+          RUNNER_OS: windows
+          RUNNER_OS_VERSION: windows-latest
+          RUNTIME_TAGS: python-3.10,python-3.11,python-3.12,python-3.13,node-18,node-20,node-22,java-21,dotnet-6,dotnet-8
+          MAX_CONCURRENT_JOBS: "3"
+          RUNNER_LIFETIME_SECONDS: "20400"
+          RUNNER_IDLE_TIMEOUT_SECONDS: "600"
+          BASE_VENV_DIR: C:\venvs
+        run: python tools/runner/worker.py

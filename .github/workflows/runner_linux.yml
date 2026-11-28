@@ -1,0 +1,80 @@
+name: runner-linux
+
+# Archx v4 verification runner — Linux. NO HF_TOKEN by design.
+# Pure push: the worker opens a Cloudflare quick tunnel (no account, no secrets);
+# the relay POSTs jobs to that tunnel URL. No polling, no SSE. The 6-hour generation
+# ends, a new one registers, and the relay pushes a /shutdown to the old tunnel.
+on:
+  schedule:
+    - cron: "0 */5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: none
+
+concurrency:
+  group: runner-linux
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install system toolchains
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq nasm gcc g++ make ffmpeg >/dev/null
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: |
+            3.10
+            3.11
+            3.12
+            3.13
+      - uses: actions/setup-node@v4
+        with:
+          node-version: |
+            18
+            20
+            22
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            6.0.x
+            8.0.x
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Build base venvs (copied per job; never pip-installed twice)
+        run: |
+          sudo mkdir -p /opt/venvs
+          for V in 3.10 3.11 3.12 3.13; do
+            sudo "python${V}" -m venv --copies "/opt/venvs/venv-${V}" || true
+            sudo "/opt/venvs/venv-${V}/bin/pip" install -q --upgrade pip 2>/dev/null || true
+          done
+          sudo chmod -R a+rwX /opt/venvs
+
+      - name: Install cloudflared (quick tunnel — no account, no secrets)
+        run: |
+          curl -sSfL -o /tmp/cloudflared https://github.com/cloudflare/cloudflared/releases/download/2026.11.2/cloudflared-linux-amd64
+          sudo install -m 0755 /tmp/cloudflared /usr/local/bin/cloudflared
+          cloudflared --version
+
+      - name: Run worker (push — relay posts jobs to the tunnel URL)
+        env:
+          RELAY_URL: ${{ vars.RELAY_URL }}
+          RUNNER_API_KEY: ${{ secrets.RUNNER_API_KEY }}
+          RUNNER_ID: "1"
+          RUNNER_OS: linux
+          RUNNER_OS_VERSION: ubuntu-latest
+          RUNTIME_TAGS: python-3.10,python-3.11,python-3.12,python-3.13,node-18,node-20,node-22,java-21,go-1.23,rust-stable,gcc-14,dotnet-6,dotnet-8,nasm,ffmpeg
+          MAX_CONCURRENT_JOBS: "4"
+          RUNNER_LIFETIME_SECONDS: "20400"
+          RUNNER_IDLE_TIMEOUT_SECONDS: "600"
+          BASE_VENV_DIR: /opt/venvs
+        run: python tools/runner/worker.py

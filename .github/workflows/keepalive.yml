@@ -1,0 +1,31 @@
+name: space-keepalive
+
+# Pings the relay Space's health endpoint at ONE random moment per hour.
+# The hour is the window; cryptographically secure randomness (secrets.randbelow)
+# picks the exact second — so the pattern does not look like bot spam to the
+# Space's anti-sleep heuristics or to HF infra.
+on:
+  schedule:
+    - cron: "0 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    steps:
+      - name: Sleep a cryptographically random offset within the hour
+        run: |
+          DELAY=$(python3 -c "import secrets; print(secrets.randbelow(3300))")
+          echo "sleeping ${DELAY}s before ping"
+          sleep "$DELAY"
+
+      - name: Ping Space health endpoints
+        env:
+          RELAY_URL: ${{ vars.RELAY_URL }}
+        run: |
+          ROOT="${RELAY_URL%/dataset_verification}"
+          curl -fsS -m 30 "${ROOT}/health" && echo " <- space root ok" || true
+          curl -fsS -m 30 "${RELAY_URL}/health" && echo " <- project health ok" || true

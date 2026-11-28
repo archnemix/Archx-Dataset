@@ -1,0 +1,74 @@
+name: runner-macos
+
+# Archx v4 verification runner — macOS. NO HF_TOKEN by design.
+# 10x minute multiplier: keep macOS cells OS-specific.
+# Pure push: Cloudflare quick tunnel (no account, no secrets); relay POSTs jobs to it.
+#
+# DISPATCH-ONLY by design (no cron): macOS minutes are 10x and GitHub bills wall-clock,
+# so an empty 5-hourly macOS cron would burn ~7,000 minute-units/month doing nothing.
+# Run it manually from the Actions tab when a macOS-gated batch is queued — it exits on
+# its own after 5 idle minutes. Re-add `schedule: - cron: "20 */5 * * *"` only when the
+# pipeline routinely produces macOS cells.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: none
+
+concurrency:
+  group: runner-macos
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: macos-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install audio/asm tooling
+        run: brew install ffmpeg nasm || true
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: |
+            3.11
+            3.12
+            3.13
+      - uses: actions/setup-node@v4
+        with:
+          node-version: |
+            20
+            22
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Build base venvs
+        run: |
+          sudo mkdir -p /opt/venvs
+          for V in 3.11 3.12 3.13; do
+            sudo "python${V}" -m venv --copies "/opt/venvs/venv-${V}" || true
+            sudo "/opt/venvs/venv-${V}/bin/pip" install -q --upgrade pip 2>/dev/null || true
+          done
+          sudo chmod -R a+rwX /opt/venvs
+
+      - name: Install cloudflared (quick tunnel — no account, no secrets)
+        run: |
+          # macos-latest is Apple Silicon; for Intel (macos-13) use cloudflared-darwin-amd64.tgz
+          curl -sSfL -o /tmp/cloudflared.tgz https://github.com/cloudflare/cloudflared/releases/download/2026.11.2/cloudflared-darwin-arm64.tgz
+          mkdir -p /tmp/cf && tar -xzf /tmp/cloudflared.tgz -C /tmp/cf
+          sudo install -m 0755 /tmp/cf/cloudflared /usr/local/bin/cloudflared
+          cloudflared --version
+
+      - name: Run worker (push — relay posts jobs to the tunnel URL)
+        env:
+          RELAY_URL: ${{ vars.RELAY_URL }}
+          RUNNER_API_KEY: ${{ secrets.RUNNER_API_KEY }}
+          RUNNER_ID: "5"
+          RUNNER_OS: macos
+          RUNNER_OS_VERSION: macos-latest
+          RUNTIME_TAGS: python-3.11,python-3.12,python-3.13,node-20,node-22,rust-stable,nasm,ffmpeg
+          MAX_CONCURRENT_JOBS: "2"
+          RUNNER_LIFETIME_SECONDS: "20400"
+          RUNNER_IDLE_TIMEOUT_SECONDS: "300"
+          BASE_VENV_DIR: /opt/venvs
+        run: python tools/runner/worker.py

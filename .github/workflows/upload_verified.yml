@@ -1,0 +1,54 @@
+name: upload-verified
+
+# Upload a verified batch from the ephemeral runner to the PRIVATE HF bucket,
+# then commit back ONLY a scrubbed receipt. Dataset content never touches Git.
+# Trigger = modification of control/upload_request.json (commit-as-trigger).
+
+on:
+  push:
+    paths:
+      - "control/upload_request.json"
+  workflow_dispatch:
+
+permissions:
+  contents: write   # needed only to commit the receipt back
+
+concurrency:
+  group: archx-upload          # one uploader at a time; prevents bucket races
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest     # counts as 1 of the 5-runner budget
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install --no-cache-dir huggingface_hub
+
+      - name: Verify trigger file contains no payload content
+        run: python tools/sync/scrub.py control/upload_request.json
+
+      - name: Validate manifest & upload to private HF bucket
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}            # scoped write, Archnemix bucket only
+          ARCHNEMIX_BUCKET: ${{ vars.ARCHNEMIX_BUCKET }} # e.g. archnemix/<your-bucket>
+        run: python tools/sync/hf_sync.py --control control/upload_request.json
+
+      - name: Scrub the receipt before committing it
+        run: python tools/sync/scrub.py receipts/*.json
+
+      - name: Commit receipt back to repo
+        run: |
+          git config user.name  "archx-ci[bot]"
+          git config user.email "archx-ci[bot]@users.noreply.github.com"
+          git add receipts/*.json
+          git diff --cached --quiet || git commit -m "receipt(upload): ${{ github.run_id }}"
+          git push
