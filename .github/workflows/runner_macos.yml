@@ -4,16 +4,18 @@ name: runner-macos
 # 10x minute multiplier: keep macOS cells OS-specific.
 # Pure push: Cloudflare quick tunnel (no account, no secrets); relay POSTs jobs to it.
 #
-# DISPATCH-ONLY by design (no cron): macOS minutes are 10x and GitHub bills wall-clock,
-# so an empty 5-hourly macOS cron would burn ~7,000 minute-units/month doing nothing.
-# Run it manually from the Actions tab when a macOS-gated batch is queued — it exits on
-# its own after 5 idle minutes. Re-add `schedule: - cron: "20 */5 * * *"` only when the
-# pipeline routinely produces macOS cells.
+# Triggers on manual dispatch, or automatically when control/roundtrip/trigger.txt
+# changes (edit + push it) — used for the live round-trip test. The worker log is
+# committed back to this branch at control/roundtrip/results/macos-runner-<run_id>.log.
+# Re-add `schedule: - cron: "20 */5 * * *"` only when the pipeline routinely produces
+# macOS cells.
 on:
   workflow_dispatch:
+  push:
+    paths: ["control/roundtrip/trigger.txt"]
 
 permissions:
-  contents: none
+  contents: write
 
 concurrency:
   group: runner-macos
@@ -58,6 +60,8 @@ jobs:
           cloudflared --version
 
       - name: Run worker (push — relay posts jobs to the tunnel URL)
+        id: worker
+        continue-on-error: true
         env:
           RELAY_URL: ${{ vars.RELAY_URL || secrets.RELAY_URL }}
           RUNNER_API_KEY: ${{ secrets.RUNNER_API_KEY }}
@@ -69,4 +73,31 @@ jobs:
           RUNNER_LIFETIME_SECONDS: "20400"
           RUNNER_IDLE_TIMEOUT_SECONDS: "300"
           BASE_VENV_DIR: /opt/venvs
-        run: python tools/runner/worker.py
+        run: |
+          set -o pipefail
+          mkdir -p control/roundtrip/results
+          python tools/runner/worker.py 2>&1 | tee "control/roundtrip/results/macos-runner-${GITHUB_RUN_ID}.log"
+
+      - name: Publish log to branch
+        if: always()
+        run: |
+          set -e
+          BRANCH="${GITHUB_REF_NAME}"
+          git config user.name "archx-ci[bot]"
+          git config user.email "archx-ci[bot]@users.noreply.github.com"
+          git add control/roundtrip/results
+          if git diff --cached --quiet; then
+            echo "nothing to publish"
+            exit 0
+          fi
+          git commit -q -m "roundtrip: macos-runner log for run ${GITHUB_RUN_ID}"
+          for i in 1 2 3 4; do
+            git pull --rebase origin "$BRANCH" && git push origin "HEAD:$BRANCH" && exit 0
+            sleep 5
+          done
+          echo "failed to push roundtrip log" >&2
+          exit 1
+
+      - name: Fail if worker failed
+        if: steps.worker.outcome == 'failure'
+        run: exit 1

@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+"""Live agent→relay→macOS→agent round-trip smoke.
+
+Waits for a macOS worker to register on the relay, submits a custom example
+batch, polls for the verdict, downloads the artifact, verifies it, consumes
+the batch. Every line is printed with a timestamp so CI can tee this into a
+committed log file under control/roundtrip/results/.
+
+Exit code 0 = PASS, 1 = FAIL. Never prints keys (RELAY_URL host only).
+"""
+import hashlib
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+base = (os.environ.get("RELAY_URL") or "").rstrip("/")
+key = os.environ.get("AGENT_API_KEY") or ""
+WORKER_PLATFORM = os.environ.get("SMOKE_WORKER_PLATFORM", "macos")
+WORKER_WAIT = int(os.environ.get("SMOKE_WORKER_WAIT_SECONDS", "660"))
+BATCH_DEADLINE = int(os.environ.get("SMOKE_BATCH_DEADLINE_SECONDS", "420"))
+
+
+def log(msg):
+    print(f"[smoke {time.strftime('%H:%M:%S')}] {msg}", flush=True)
+
+
+missing = [n for n, v in (("RELAY_URL", base), ("AGENT_API_KEY", key)) if not v]
+if missing:
+    log("FAIL — missing configuration: " + ", ".join(missing))
+    log("Set them in repo Settings → Secrets and variables → Actions "
+        "(RELAY_URL may be a variable or a secret).")
+    sys.exit(1)
+log("relay host: " + (urllib.parse.urlparse(base).hostname or "<unparseable>"))
+
+
+def req(method, path, body=None):
+    data = json.dumps(body).encode() if body is not None else None
+    r = urllib.request.Request(base + path, data=data, method=method)
+    r.add_header("Authorization", f"Bearer {key}")
+    if data is not None:
+        r.add_header("Content-Type", "application/json")
+    try:
+        with urllib.request.urlopen(r, timeout=30) as resp:
+            return resp.status, resp.read()
+    except urllib.error.HTTPError as e:
+        log(f"HTTP {e.code} on {method} {path}: {e.read().decode(errors='replace')[:300]}")
+        raise SystemExit(1)
+    except urllib.error.URLError as e:
+        log(f"NETWORK error on {method} {path}: {e.reason}")
+        raise SystemExit(1)
+
+
+# ---- 1) wait for the worker to register (and be responsive) ----
+log(f"waiting up to {WORKER_WAIT}s for an online {WORKER_PLATFORM} worker…")
+deadline = time.time() + WORKER_WAIT
+worker = None
+while time.time() < deadline:
+    _code, payload = req("GET", "/desktop/status")
+    d = json.loads(payload)
+    workers = d.get("workers") or []
+    online = [w for w in workers
+              if (w.get("environment") or {}).get("platform") == WORKER_PLATFORM
+              and w.get("status") in ("idle", "busy")]
+    log(f"workers online={len(workers)} {WORKER_PLATFORM}={len(online)}")
+    if online:
+        worker = online[0]
+        env = worker.get("environment") or {}
+        log(f"worker registered: id={worker.get('worker_id')} status={worker.get('status')} "
+            f"platform={env.get('platform')} runtimes={env.get('runtimes')}")
+        break
+    time.sleep(10)
+if worker is None:
+    log("FAIL — no online macOS worker registered before timeout")
+    sys.exit(1)
+
+# ---- 2) submit the custom example ----
+job = {
+    "job_id": "smoke_macos_custom",
+    "platform": WORKER_PLATFORM,
+    "runtime": "python-3.12",
+    "files": {"main.py": (
+        "import platform, pathlib\n"
+        "print('uname', platform.system(), platform.machine())\n"
+        "assert platform.system() == 'Darwin', 'expected macOS'\n"
+        "assert platform.machine() in ('arm64', 'x86_64')\n"
+        "pathlib.Path('outputs').mkdir(exist_ok=True)\n"
+        "pathlib.Path('outputs/arch.txt').write_text('macos-smoke-ok ' + platform.machine())\n"
+        "print('marker macos-smoke-ok')\n")},
+    "entry_point": "python main.py",
+    "timeout": 300,
+}
+batch_id = f"batch_smoke_{int(time.time())}"
+code, payload = req("POST", "/desktop/batch", {"batch_id": batch_id, "jobs": [job]})
+log(f"submit: {code} {payload.decode()[:300]}")
+if code != 200:
+    log(f"FAIL — unexpected submit status {code}")
+    sys.exit(1)
+log(f"batch submitted: {batch_id}")
+
+# ---- 3) poll for the verdict ----
+deadline = time.time() + BATCH_DEADLINE
+while time.time() < deadline:
+    _code, payload = req("GET", f"/desktop/batch/{batch_id}")
+    d = json.loads(payload)
+    if d["status"] == "complete":
+        cell = d["results"][0]
+        r0 = cell.get("result") or {}
+        steps = r0.get("steps") or []
+        log(f"cell: {cell['job_id']}")
+        log(f"category: {r0.get('category')}")
+        for i, s in enumerate(steps):
+            log(f"step[{i}] exit={s.get('exit_code')} timed_out={s.get('timed_out')} "
+                f"stdout-tail={(s.get('stdout') or '')[-200:]!r} stderr-tail={(s.get('stderr') or '')[-200:]!r}")
+        arts = r0.get("artifacts") or []
+        log(f"artifact count: {len(arts)}")
+        artifact_ok = False
+        for a in arts:
+            acode, adata = req("GET", f"/desktop/artifact/{a['artifact_id']}")
+            text = adata.decode(errors="replace")
+            digest = hashlib.sha256(adata).hexdigest()
+            sha_ok = (digest == a.get("sha256"))
+            log(f"artifact {a.get('path')}: http={acode} bytes={len(adata)} "
+                f"sha256={digest} relay-sha256-match={sha_ok}")
+            log(f"artifact content: {text.strip()!r}")
+            if a.get("path") == "outputs/arch.txt" and text.startswith("macos-smoke-ok") and sha_ok:
+                artifact_ok = True
+        ok = r0.get("category") == "success" and artifact_ok
+        req("GET", f"/desktop/batch/{batch_id}?consume=true")
+        log("batch consumed")
+        if not ok:
+            log(f"FAIL — verdict not clean success (category={r0.get('category')})")
+            sys.exit(1)
+        log("smoke verdict: PASS")
+        sys.exit(0)
+    log(f"pending — remaining={d.get('remaining')} job_count={d.get('job_count')}")
+    time.sleep(10)
+
+log(f"FAIL — timed out waiting for {batch_id}")
+sys.exit(1)
