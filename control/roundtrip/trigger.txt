@@ -1,1 +1,1 @@
-roundtrip trigger v2 — 2026-11-28T10:05Z (gitignore fix: allow control/roundtrip/results/*.log; auto-trigger re-run)
+roundtrip trigger v3 — 2026-11-28T12:50Z (fail-fast preflight + exit-code capture; auto-trigger re-run)

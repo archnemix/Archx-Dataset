@@ -35,6 +35,9 @@ if missing:
         "(RELAY_URL may be a variable or a secret).")
     sys.exit(1)
 log("relay host: " + (urllib.parse.urlparse(base).hostname or "<unparseable>"))
+if urllib.parse.urlparse(base).path in ("", "/"):
+    log("WARN — RELAY_URL has no path; the relay mounts its API under /dataset_verification "
+        "(expected something like https://<space>.hf.space/dataset_verification)")
 
 
 def req(method, path, body=None):
@@ -47,7 +50,11 @@ def req(method, path, body=None):
         with urllib.request.urlopen(r, timeout=30) as resp:
             return resp.status, resp.read()
     except urllib.error.HTTPError as e:
-        log(f"HTTP {e.code} on {method} {path}: {e.read().decode(errors='replace')[:300]}")
+        body = e.read().decode(errors="replace")[:300]
+        hint = ""
+        if e.code == 404 and urllib.parse.urlparse(base).path in ("", "/"):
+            hint = " — RELAY_URL is missing the mount prefix (expected something like https://<space>.hf.space/dataset_verification)"
+        log(f"HTTP {e.code} on {method} {path}: {body}{hint}")
         raise SystemExit(1)
     except urllib.error.URLError as e:
         log(f"NETWORK error on {method} {path}: {e.reason}")

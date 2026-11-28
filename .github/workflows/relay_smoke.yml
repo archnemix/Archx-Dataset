@@ -25,13 +25,17 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Round-trip smoke (waits for macOS worker, submits, verifies)
+        shell: bash {0}
         env:
           RELAY_URL: ${{ vars.RELAY_URL || secrets.RELAY_URL }}
           AGENT_API_KEY: ${{ secrets.AGENT_API_KEY }}
           SMOKE_WORKER_WAIT_SECONDS: "900"
         run: |
           mkdir -p control/roundtrip/results
-          python3 tools/smoke/relay_roundtrip.py 2>&1 | tee "control/roundtrip/results/relay-smoke-${GITHUB_RUN_ID}.log"
+          python3 tools/smoke/relay_roundtrip.py > "control/roundtrip/results/relay-smoke-${GITHUB_RUN_ID}.log" 2>&1
+          rc=$?
+          cat "control/roundtrip/results/relay-smoke-${GITHUB_RUN_ID}.log"
+          exit $rc
 
       - name: Publish log to branch
         if: always()

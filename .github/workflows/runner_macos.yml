@@ -6,9 +6,10 @@ name: runner-macos
 #
 # Triggers on manual dispatch, or automatically when control/roundtrip/trigger.txt
 # changes (edit + push it) — used for the live round-trip test. The worker log is
-# committed back to this branch at control/roundtrip/results/macos-runner-<run_id>.log.
-# Re-add `schedule: - cron: "20 */5 * * *"` only when the pipeline routinely produces
-# macOS cells.
+# committed back to this branch at control/roundtrip/results/macos-runner-<run_id>.log
+# (plus a preflight-runner-<run_id>.log from the fail-fast relay check that runs before
+# any 10-minute macOS setup). Re-add `schedule: - cron: "20 */5 * * *"` only when the
+# pipeline routinely produces macOS cells.
 on:
   workflow_dispatch:
   push:
@@ -27,6 +28,17 @@ jobs:
     timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
+
+      - name: Preflight — relay route reachable (fails fast before macOS setup)
+        shell: bash {0}
+        env:
+          RELAY_URL: ${{ vars.RELAY_URL || secrets.RELAY_URL }}
+        run: |
+          mkdir -p control/roundtrip/results
+          python3 tools/smoke/preflight.py > "control/roundtrip/results/preflight-runner-${GITHUB_RUN_ID}.log" 2>&1
+          rc=$?
+          cat "control/roundtrip/results/preflight-runner-${GITHUB_RUN_ID}.log"
+          exit $rc
 
       - name: Install audio/asm tooling
         run: brew install ffmpeg nasm || true
@@ -60,6 +72,7 @@ jobs:
           cloudflared --version
 
       - name: Run worker (push — relay posts jobs to the tunnel URL)
+        shell: bash {0}
         env:
           RELAY_URL: ${{ vars.RELAY_URL || secrets.RELAY_URL }}
           RUNNER_API_KEY: ${{ secrets.RUNNER_API_KEY }}
@@ -73,7 +86,10 @@ jobs:
           BASE_VENV_DIR: /opt/venvs
         run: |
           mkdir -p control/roundtrip/results
-          python tools/runner/worker.py 2>&1 | tee "control/roundtrip/results/macos-runner-${GITHUB_RUN_ID}.log"
+          python tools/runner/worker.py > "control/roundtrip/results/macos-runner-${GITHUB_RUN_ID}.log" 2>&1
+          rc=$?
+          cat "control/roundtrip/results/macos-runner-${GITHUB_RUN_ID}.log"
+          exit $rc
 
       - name: Publish log to branch
         if: always()
