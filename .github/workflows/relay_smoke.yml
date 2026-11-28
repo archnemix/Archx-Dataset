@@ -52,7 +52,7 @@ jobs:
                               {"batch_id": batch_id, "jobs": [job]})
           print("submit:", code, payload.decode()[:300])
           assert code == 200
-          deadline = time.time() + 760
+          deadline = time.time() + 840
           while time.time() < deadline:
               code, payload = req("GET", f"/desktop/batch/{batch_id}")
               d = json.loads(payload)

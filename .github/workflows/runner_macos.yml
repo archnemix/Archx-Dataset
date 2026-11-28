@@ -11,6 +11,10 @@ name: runner-macos
 # pipeline routinely produces macOS cells.
 on:
   workflow_dispatch:
+  # TEMPORARY: lets this workflow register for manual dispatch (workflow_dispatch is
+  # unavailable until a workflow has run once). Removed immediately after the test.
+  push:
+    paths: [".github/workflows/runner_macos.yml"]
 
 permissions:
   contents: none
