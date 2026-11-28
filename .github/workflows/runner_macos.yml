@@ -11,10 +11,6 @@ name: runner-macos
 # pipeline routinely produces macOS cells.
 on:
   workflow_dispatch:
-  # TEMPORARY: lets this workflow register for manual dispatch (workflow_dispatch is
-  # unavailable until a workflow has run once). Removed immediately after the test.
-  push:
-    paths: [".github/workflows/runner_macos.yml"]
 
 permissions:
   contents: none
@@ -41,9 +37,7 @@ jobs:
             3.13
       - uses: actions/setup-node@v4
         with:
-          node-version: |
-            20
-            22
+          node-version: "22"
       - uses: dtolnay/rust-toolchain@stable
 
       - name: Build base venvs
@@ -65,12 +59,12 @@ jobs:
 
       - name: Run worker (push — relay posts jobs to the tunnel URL)
         env:
-          RELAY_URL: ${{ vars.RELAY_URL }}
+          RELAY_URL: ${{ vars.RELAY_URL || secrets.RELAY_URL }}
           RUNNER_API_KEY: ${{ secrets.RUNNER_API_KEY }}
           RUNNER_ID: "5"
           RUNNER_OS: macos
           RUNNER_OS_VERSION: macos-latest
-          RUNTIME_TAGS: python-3.11,python-3.12,python-3.13,node-20,node-22,rust-stable,nasm,ffmpeg
+          RUNTIME_TAGS: python-3.11,python-3.12,python-3.13,node-22,rust-stable,nasm,ffmpeg
           MAX_CONCURRENT_JOBS: "2"
           RUNNER_LIFETIME_SECONDS: "20400"
           RUNNER_IDLE_TIMEOUT_SECONDS: "300"

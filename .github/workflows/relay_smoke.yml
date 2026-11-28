@@ -3,13 +3,9 @@ name: relay-smoke
 # Agent side of the live round-trip test: submit a custom macOS example to the
 # relay (HF Space), wait for the pushed-to-GitHub-macos result, print verdicts.
 # The worker half is runner_macos.yml (RUNNER_API_KEY); this half uses AGENT_API_KEY.
-# Prints statuses and hashes only — never keys, never sample content.
+# Prints statuses, hashes and the relay host only — never keys, never sample content.
 on:
   workflow_dispatch:
-  # TEMPORARY: lets this workflow register for manual dispatch (workflow_dispatch is
-  # unavailable until a workflow has run once). Removed immediately after the test.
-  push:
-    paths: [".github/workflows/relay_smoke.yml"]
 
 permissions:
   contents: none
@@ -21,13 +17,22 @@ jobs:
     steps:
       - name: Submit macOS example batch and wait for verdict
         env:
-          RELAY_URL: ${{ vars.RELAY_URL }}
+          RELAY_URL: ${{ vars.RELAY_URL || secrets.RELAY_URL }}
           AGENT_API_KEY: ${{ secrets.AGENT_API_KEY }}
         run: |
           python3 - <<'EOF'
-          import json, os, sys, time, urllib.request
-          base = os.environ["RELAY_URL"].rstrip("/")
-          key = os.environ["AGENT_API_KEY"]
+          import hashlib, json, os, sys, time, urllib.error, urllib.parse, urllib.request
+
+          base = (os.environ.get("RELAY_URL") or "").rstrip("/")
+          key = os.environ.get("AGENT_API_KEY") or ""
+          missing = [n for n, v in (("RELAY_URL", base), ("AGENT_API_KEY", key)) if not v]
+          if missing:
+              print("FAIL — missing configuration:", ", ".join(missing))
+              print("Set them in repo Settings → Secrets and variables → Actions "
+                    "(RELAY_URL may be a variable or a secret).")
+              sys.exit(1)
+          print("relay host:", urllib.parse.urlparse(base).hostname)
+
           job = {
             "job_id": "smoke_macos_custom",
             "platform": "macos",
@@ -43,41 +48,55 @@ jobs:
             "entry_point": "python main.py",
             "timeout": 300,
           }
+
           def req(method, path, body=None):
               data = json.dumps(body).encode() if body is not None else None
               r = urllib.request.Request(f"{base}{path}", data=data, method=method)
               r.add_header("Authorization", f"Bearer {key}")
               if data is not None:
                   r.add_header("Content-Type", "application/json")
-              with urllib.request.urlopen(r, timeout=30) as resp:
-                  return resp.status, resp.read()
+              try:
+                  with urllib.request.urlopen(r, timeout=30) as resp:
+                      return resp.status, resp.read()
+              except urllib.error.HTTPError as e:
+                  detail = e.read().decode(errors="replace")[:300]
+                  print(f"HTTP {e.code} on {method} {path}: {detail}")
+                  raise SystemExit(1)
+              except urllib.error.URLError as e:
+                  print(f"NETWORK error on {method} {path}: {e.reason}")
+                  raise SystemExit(1)
+
           batch_id = f"batch_smoke_{int(time.time())}"
           code, payload = req("POST", "/desktop/batch",
                               {"batch_id": batch_id, "jobs": [job]})
           print("submit:", code, payload.decode()[:300])
-          assert code == 200
+          assert code == 200, f"unexpected submit status {code}"
+
           deadline = time.time() + 840
           while time.time() < deadline:
               code, payload = req("GET", f"/desktop/batch/{batch_id}")
               d = json.loads(payload)
               if d["status"] == "complete":
                   cell = d["results"][0]
-                  r0 = cell["result"]
+                  r0 = cell.get("result") or {}
                   steps = r0.get("steps") or []
                   print("cell:", cell["job_id"])
-                  print("category:", r0["category"])
+                  print("category:", r0.get("category"))
                   if steps:
-                      print("step stdout tail:", steps[-1].get("stdout", "")[-300:])
+                      print("step stdout tail:", (steps[-1].get("stdout") or "")[-300:])
                   arts = r0.get("artifacts") or []
                   print("artifact count:", len(arts))
                   for a in arts:
                       acode, adata = req("GET", f"/desktop/artifact/{a['artifact_id']}")
-                      print("artifact download:", acode, adata.decode(errors="replace"))
-                  assert r0["category"] == "success", r0
+                      text = adata.decode(errors="replace")
+                      print("artifact download:", acode,
+                            f"bytes={len(adata)} sha256={hashlib.sha256(adata).hexdigest()[:16]}")
+                      print("artifact content:", text.strip())
+                  assert r0.get("category") == "success", f"verdict not success: {r0.get('category')}"
                   req("GET", f"/desktop/batch/{batch_id}?consume=true")
                   print("smoke verdict: PASS")
                   sys.exit(0)
-              print(f"pending — {d['remaining']} cell(s) remaining, waiting…")
+              print(f"pending — {d.get('remaining')} cell(s) remaining, waiting…")
               time.sleep(10)
           print("TIMEOUT waiting for", batch_id)
           sys.exit(1)
