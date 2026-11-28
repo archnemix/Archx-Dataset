@@ -1,0 +1,72 @@
+[smoke 13:15:05] RELAY_URL set: yes; mount prefix present: yes
+[smoke 13:15:05] waiting up to 900s for an online macos worker…
+[smoke 13:15:05] workers online=1 macos=0
+[smoke 13:15:05] worker structs: [{"worker_id": 5, "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T12:59:21Z", "last_seen_at": "2026-11-28T13:03:45Z"}]
+[smoke 13:15:15] workers online=1 macos=0
+[smoke 13:15:15] worker structs: [{"worker_id": 5, "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T12:59:21Z", "last_seen_at": "2026-11-28T13:03:45Z"}]
+[smoke 13:15:25] workers online=1 macos=0
+[smoke 13:15:25] worker structs: [{"worker_id": 5, "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T12:59:21Z", "last_seen_at": "2026-11-28T13:03:45Z"}]
+[smoke 13:15:35] workers online=1 macos=0
+[smoke 13:15:35] worker structs: [{"worker_id": 5, "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T12:59:21Z", "last_seen_at": "2026-11-28T13:03:45Z"}]
+[smoke 13:15:46] workers online=1 macos=0
+[smoke 13:15:46] worker structs: [{"worker_id": 5, "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T12:59:21Z", "last_seen_at": "2026-11-28T13:03:45Z"}]
+[smoke 13:15:56] workers online=1 macos=0
+[smoke 13:15:56] worker structs: [{"worker_id": 5, "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T12:59:21Z", "last_seen_at": "2026-11-28T13:03:45Z"}]
+[smoke 13:16:06] workers online=1 macos=0
+[smoke 13:16:06] worker structs: [{"worker_id": 5, "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T12:59:21Z", "last_seen_at": "2026-11-28T13:03:45Z"}]
+[smoke 13:16:16] workers online=1 macos=0
+[smoke 13:16:16] worker structs: [{"worker_id": 5, "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T12:59:21Z", "last_seen_at": "2026-11-28T13:03:45Z"}]
+[smoke 13:16:27] workers online=1 macos=0
+[smoke 13:16:27] worker structs: [{"worker_id": 5, "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T12:59:21Z", "last_seen_at": "2026-11-28T13:03:45Z"}]
+[smoke 13:16:37] workers online=1 macos=0
+[smoke 13:16:37] worker structs: [{"worker_id": 5, "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T12:59:21Z", "last_seen_at": "2026-11-28T13:03:45Z"}]
+[smoke 13:16:47] workers online=1 macos=0
+[smoke 13:16:47] worker structs: [{"worker_id": 5, "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T12:59:21Z", "last_seen_at": "2026-11-28T13:03:45Z"}]
+[smoke 13:16:57] workers online=1 macos=1
+[smoke 13:16:57] worker structs: [{"worker_id": 5, "status": "idle", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "2026-11-28T13:16:51Z"}]
+[smoke 13:16:57] worker registered: id=5 status=idle platform=macos
+[smoke 13:16:58] submit: 200 {"batch_id":"batch_smoke_1795871817","status":"pending","submitted_at":"2026-11-28T13:16:57Z","completed_at":null,"job_count":1,"completed_job_count":0,"remaining":1,"results":[{"job_id":"smoke_macos_custom#macos/python-3.12","status":"queued","cell":"macos/python-3.12","platform":"macos","runtime":
+[smoke 13:16:58] batch submitted: batch_smoke_1795871817
+[smoke 13:16:58] pending — remaining=1 job_count=1
+[smoke 13:17:08] pending — remaining=1 job_count=1
+[smoke 13:17:18] pending — remaining=1 job_count=1
+[smoke 13:17:28] pending — remaining=1 job_count=1
+[smoke 13:17:39] pending — remaining=1 job_count=1
+[smoke 13:17:49] pending — remaining=1 job_count=1
+[smoke 13:17:59] pending — remaining=1 job_count=1
+[smoke 13:18:09] pending — remaining=1 job_count=1
+[smoke 13:18:19] pending — remaining=1 job_count=1
+[smoke 13:18:30] pending — remaining=1 job_count=1
+[smoke 13:18:40] pending — remaining=1 job_count=1
+[smoke 13:18:50] pending — remaining=1 job_count=1
+[smoke 13:19:00] pending — remaining=1 job_count=1
+[smoke 13:19:11] pending — remaining=1 job_count=1
+[smoke 13:19:21] pending — remaining=1 job_count=1
+[smoke 13:19:31] pending — remaining=1 job_count=1
+[smoke 13:19:41] pending — remaining=1 job_count=1
+[smoke 13:19:51] pending — remaining=1 job_count=1
+[smoke 13:20:02] pending — remaining=1 job_count=1
+[smoke 13:20:12] pending — remaining=1 job_count=1
+[smoke 13:20:22] pending — remaining=1 job_count=1
+[smoke 13:20:32] pending — remaining=1 job_count=1
+[smoke 13:20:42] pending — remaining=1 job_count=1
+[smoke 13:20:53] pending — remaining=1 job_count=1
+[smoke 13:21:03] pending — remaining=1 job_count=1
+[smoke 13:21:13] pending — remaining=1 job_count=1
+[smoke 13:21:23] pending — remaining=1 job_count=1
+[smoke 13:21:34] pending — remaining=1 job_count=1
+[smoke 13:21:44] pending — remaining=1 job_count=1
+[smoke 13:21:54] pending — remaining=1 job_count=1
+[smoke 13:22:04] pending — remaining=1 job_count=1
+[smoke 13:22:14] pending — remaining=1 job_count=1
+[smoke 13:22:25] pending — remaining=1 job_count=1
+[smoke 13:22:35] pending — remaining=1 job_count=1
+[smoke 13:22:45] pending — remaining=1 job_count=1
+[smoke 13:22:55] pending — remaining=1 job_count=1
+[smoke 13:23:05] pending — remaining=1 job_count=1
+[smoke 13:23:16] pending — remaining=1 job_count=1
+[smoke 13:23:26] pending — remaining=1 job_count=1
+[smoke 13:23:36] pending — remaining=1 job_count=1
+[smoke 13:23:46] pending — remaining=1 job_count=1
+[smoke 13:23:57] pending — remaining=1 job_count=1
+[smoke 13:24:07] FAIL — timed out waiting for batch_smoke_1795871817
