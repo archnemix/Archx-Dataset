@@ -1,0 +1,162 @@
+# Relay Execution Architecture v4 — pure push (Cloudflare quick tunnels), batch-first
+
+Status: Implemented & tested · 2026-11-26 · Supersedes v3 (long-poll/SSE) per owner decision.
+
+---
+
+## 1. Shape of the system
+
+```
+        agents (any LLM/worker)                        runners (≤5, GitHub Actions)
+              │                                                ▲
+   POST /desktop/batch ─────►  Archx Relay (HF Space)  ──POST──►  https://<rand>.trycloudflare.com/job
+   GET  /desktop/batch/{id}      FastAPI · disk-backed              runner intake (127.0.0.1 via cloudflared)
+   GET  /desktop/artifact/{id}   queue = disk + RAM index           execute → POST /worker/result
+```
+
+The runner dials **out**: on start it launches `cloudflared tunnel --url
+http://127.0.0.1:8788` (Cloudflare **quick tunnel** — no Cloudflare account, no
+certificates, no new secrets). cloudflared prints a public
+`https://<random-words>.trycloudflare.com` URL. The runner registers that URL with
+the relay (`POST /worker/register`, `url =` tunnel URL). From then on the relay
+**pushes** executable cells straight to the runner — no polling, no SSE, no held
+requests anywhere.
+
+Why this is the right shape:
+- **GitHub-hosted runners have no inbound address.** Nothing on the internet can
+  dial a GitHub Actions runner directly. A quick tunnel inverts exactly one hop:
+  `runner → Cloudflare edge` is outbound (allowed); `relay → Cloudflare edge` is an
+  ordinary HTTPS call (HF Spaces have outbound internet).
+- **Zero new secrets.** Quick tunnels are anonymous and ephemeral — the URL dies
+  with the process. The runner's intake authenticates every request with
+  `RUNNER_API_KEY`, so a leaked/guessed tunnel URL alone cannot execute anything.
+- **Wake semantics are trivial.** The relay already knows which runners are
+  registered per generation; a submitted batch is pushed within seconds. The
+  hourly `space-keepalive.yml` still applies (HF free tier sleeps; a sleeping
+  Space cannot push anything).
+
+Two keys, two audiences, unchanged in spirit: `AGENT_API_KEY` (agents) and
+`RUNNER_API_KEY` (runners) — same values live in the Space secrets and in GitHub
+repository secrets (runners need it; agents/desktop tooling need the other).
+Runners never receive `HF_TOKEN` or `ARCHX_PERSIST_TOKEN`; agents never receive the
+runner key. Untrusted job code runs in scrubbed envs (only `PATH`/`HOME` + OS
+essentials), disposable venvs, per-cell workdirs.
+
+## 2. Delivery mechanics (claim → push → execute)
+
+1. Agent submits a batch → cells expand (matrix) and land `queued` on disk.
+2. Background loop (1 s cadence) claims matchable cells **atomically**: matching =
+   platform + `runtime` ∈ runner's tags, worker not draining, consecutive push
+   failures < 3, in-flight < `max_concurrent_jobs` (least-loaded first).
+   Claim deadline = `timeout + 60 s` as before.
+3. Claimed cell is POSTed to `<tunnel>/job` with `Authorization: Bearer
+   RUNNER_API_KEY`. Runner answers **202** → claim stands. Non-2xx / refused /
+   timeout (8 s) → claim rolls back to `queued` with exponential backoff
+   (5 s, 10, 20, 40, cap 60). 3 consecutive failures → worker marked
+   `unresponsive`, skipped until re-registered.
+4. Runner executes (shared venv/workdir steps, scrubbed env), then reports via
+   `POST /worker/result` and uploads any `outputs/` files as artifacts.
+5. Supersede: a new generation registers with the same `worker_id` and a new tunnel
+   URL → the old URL is forgotten for scheduling **and** receives a best-effort
+   `POST /shutdown` (it stops accepting new work, drains in-flight cells, calls
+   `/worker/done`, exits).
+6. Crash (relay or runner): claimed cells whose deadline passes are requeued
+   (≤3 retries); on relay reboot all previously-claimed cells requeue immediately;
+   orphan payloads reconcile. Verified end-to-end
+   (`space/tests/e2e_test.py` — SIGKILL mid-claim → reboot → requeue → completed).
+
+## 3. Batch-first contract (unchanged)
+
+- Every submission is a **batch** → one `batch_id`, one entry; cells expand under it.
+- A job may carry a **matrix**: `platforms[] × runtimes[] × stdin_cases[]` (cartesian).
+  3 OS × 3 CPython minors × 2 stdin cases = 18 cells, still one batch.
+- **Versions are first-class**: `python-3.10 … python-3.13`, `node-18/20/22`,
+  `java-21`, `dotnet-6/8`, `rust-stable`, `gcc-14`, `nasm`, pinned at runner level;
+  cells the fleet cannot satisfy stay `queued` (never fake-passed) until a matching
+  runner exists.
+- **Shared environment**: `steps[]` run sequentially in one venv + one workdir
+  (create → read → write …), with `stop_on_failure`.
+- **OS variants**: `files_variants: {windows: {…}, linux: {…}}` overlay base files
+  per platform cell — handles path-separator and shell differences.
+- **Exact file changes**: `filesystem_state` returns sha256 or base64 of every
+  new/modified file (capped at 200 files / 256 KB each).
+- **stdin matrices**: `stdin_cases` produce named cells (`case-1…`), each reporting
+  its own verdict.
+- **Artifacts**: anything written under `outputs/` by the job is uploaded by the
+  runner (`POST /worker/artifact`, streamed) and downloaded by the agent byte-exact
+  (`GET /desktop/artifact/{id}` + `X-Artifact-SHA256`). That is how generated images
+  reach a vision-capable agent, and generated audio reaches ASR evals. Artifacts
+  inherit the 3-hour TTL.
+- **No caps**: no request-size middleware; artifact bytes stream to disk; unlimited
+  cells per batch. Constraints: Space disk, claim deadlines, 3-hour retention, and
+  step timeouts. Failure modes are loud (`infra_failure`), never silent truncation.
+
+## 4. Multi-file examples & single example
+
+`files{}` is arbitrary size and depth (relative POSIX paths, `..` rejected). Multi-
+file project cells (repos) and single-file cells are the same code path; the relay
+never inspects content beyond path validation.
+
+## 5. Runner fleet (unchanged budget, v4 mechanics)
+
+- `runner_linux.yml` / `runner_windows.yml` — cron every 5h; `RUNNER_LIFETIME_SECONDS=20400`
+  (5h40m) **plus `RUNNER_IDLE_TIMEOUT_SECONDS=600`** — GitHub bills wall-clock, so a
+  runner with no pushed work exits after 10 idle minutes. `runner_macos.yml` is
+  `workflow_dispatch`-only (10× minutes; 5-minute idle exit) until macOS cells are routine.
+  Each generation opens a fresh quick tunnel; supersede via relay (same
+  `worker_id`, new URL) + a `/shutdown` push to the old tunnel.
+- GitHub hard-kill at 6h ≫ 5h40m self-stop. Cron every 5h ⇒ overlap = one superseded
+  generation finishing its in-flight cell within the claim buffer.
+- ≤5 concurrent runners (linux ×2, windows ×1, macos ×1, spare ×1) enforced by
+  `config/runner_budget.yaml` + review discipline.
+- Toolchains per runner prebuilt (and `cloudflared`, pinned to `2026.11.2`);
+  base venvs copied per job (not created).
+- **macOS**: 10× minute multiplier — cells should be OS-specific; linux is the
+  default target for everything portable.
+
+## 6. Storage & durability
+
+- Layout on disk: `jobs/<cell>.json` (payload), `results/<cell>.json`,
+  `artifacts/<id>.{bin,json}`, `state/{index,workers}.json`, `ledger/events-N.jsonl`.
+- Atomic writes (tmp+rename). Boot reconciles: workers→stale (`reported_done=true`);
+  claimed→queued with `retry_count+1`; orphan payloads→requeued; complete batches
+  with pending cells→finalized. Queued cells are marked for push immediately.
+- Retention sweep deletes results/payloads/artifacts older than `RETENTION_SECONDS`
+  (default 3h) — privacy by expiry.
+- For durability across Space rebuilds attach Space Persistent Storage at `/data`
+  (`PERSIST_DIR=/data/relay`). Without it, pending batches must be resubmitted
+  after a rebuild (agents get a 404 and resubmit; content-addressed dedup at
+  upload makes resubmission safe).
+
+## 7. Client pattern (agents)
+
+```python
+jobs = [build_cell(...) for sample in batch_of_samples]      # matrix if multi-OS/version
+out  = rc.submit_batch(jobs, batch_id="batch_<category>_<yyyymmdd>_<seq>")
+while True:
+    got = rc.get_batch(out["batch_id"])
+    if got["status"] == "complete": break
+    time.sleep(10)
+for cell in got["results"]:
+    verdict = parse_verdict(cell["result"]["steps"])          # your profile's verdict JSON
+    promote(cell, verdict)
+rc.download_artifact(art_id, "plot.png")                       # if the job made images
+```
+After acceptance: write to `staging/` (ephemeral) → `control/upload_request.json`
+→ `upload_verified` workflow → private bucket → scrubbed receipt in Git.
+
+## 8. Breaking changes from v3 → v4
+
+- **No poll/stream transports remain.** `GET /worker/poll` and `GET /worker/stream`
+  are gone; runners expose `POST /job` + `POST /shutdown` + `GET /health` on their
+  quick-tunnel URL; the relay pushes.
+- **Secrets renamed to clear, single-vocabulary names**: `GITHUB_SHARED_SECRET` →
+  `RUNNER_API_KEY`; `DESKTOP_API_KEY` → `AGENT_API_KEY` (same value in the Space and
+  in GitHub secrets/variables). No legacy aliases are read anywhere.
+- Schema is now **4** (`GET /dataset_verification/health`).
+- `callback_url`/`callback_secret` removed (never implemented — aspirational only).
+- Admin conveniences removed: `GET /desktop/batches`, `GET /desktop/workers`
+  (`GET /desktop/status` already carries redacted per-worker liveness — tunnel URLs
+  are **never** returned to callers, only to the push engine).
+- `tools/agent/relay_client.py` reads `AGENT_API_KEY`; worker reads `RUNNER_API_KEY`
+  and `RELAY_URL` only.
