@@ -1,0 +1,465 @@
+#!/usr/bin/env python3
+"""Archx runner v4 — Cloudflare quick-tunnel PUSH worker.
+
+The runner DIALS OUT only. On start it opens a local intake server on 127.0.0.1
+and a cloudflared quick tunnel (no Cloudflare account, no secrets) which yields a
+public https://<random>.trycloudflare.com URL. The runner registers that URL with
+the relay; the relay then PUSHES jobs to it (POST /job). No polling, no SSE.
+
+Env:
+  RELAY_URL               e.g. https://<space>.hf.space/dataset_verification
+  RUNNER_API_KEY          shared secret (Space secret RUNNER_API_KEY); also gates the
+                          runner's own /job and /shutdown intake
+  RUNNER_ID               int (linux 1-2, windows 4, macos 5)
+  RUNNER_OS               linux | windows | macos
+  GITHUB_RUN_ID           set by Actions; otherwise a random suffix is used
+  RUNNER_LIFETIME_SECONDS default 20400 (5h40m < 6h GitHub hard limit)
+  RUNTIME_TAGS            informational; runner attempts what it can, reports
+                          not_applicable for unsupported cells
+  MAX_CONCURRENT_JOBS     default 4 (windows/macos workflows pass their own)
+  BASE_VENV_DIR           base venvs to copy per job (linux/macos: /opt/venvs)
+  RUNNER_PORT             local intake port (default 8788)
+  CLOUDFLARED_BIN         path/name of the cloudflared binary (default "cloudflared")
+  RUNNER_LOCAL_URL        DEV ONLY: skip cloudflared and register this URL directly
+                          (for local integration tests where runner and relay
+                          share a host). Never set this in CI.
+
+Security: the intake server binds 127.0.0.1; the public surface is the Cloudflare
+edge + TLS. Every request to /job and /shutdown requires the RUNNER_API_KEY bearer,
+so an attacker who stumbles on the random tunnel URL still cannot execute anything.
+The child process gets a scrubbed env (no RELAY_*). Job content is never printed to
+logs. Artifacts under outputs/ are uploaded to the relay for the agent to fetch
+(digest verified by the agent).
+"""
+import base64
+import hashlib
+import json
+import os
+import queue
+import re
+import secrets
+import shlex
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.parse
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+RELAY_URL = os.environ.get("RELAY_URL", "").rstrip("/")
+RUNNER_API_KEY = os.environ.get("RUNNER_API_KEY", "")
+RUNNER_ID = int(os.environ.get("RUNNER_ID", "1"))
+RUNNER_OS = os.environ.get("RUNNER_OS", sys.platform)
+RUNNER_PORT = int(os.environ.get("RUNNER_PORT", "8788"))
+CLOUDFLARED_BIN = os.environ.get("CLOUDFLARED_BIN", "cloudflared")
+RUNNER_LOCAL_URL = os.environ.get("RUNNER_LOCAL_URL", "").rstrip("/")   # dev escape hatch
+LIFETIME = int(os.environ.get("RUNNER_LIFETIME_SECONDS", "20400"))
+MAX_CONCURRENT = int(os.environ.get("MAX_CONCURRENT_JOBS", "4"))
+BASE_VENV_DIR = Path(os.environ.get("BASE_VENV_DIR", "/opt/venvs"))
+DRAIN_GRACE_SECONDS = int(os.environ.get("DRAIN_GRACE_SECONDS", "900"))
+# GitHub bills wall-clock, so an idle waiting runner is pure cost: exit when nothing
+# has been pushed for this long (queue empty, nothing in flight).
+IDLE_TIMEOUT = int(os.environ.get("RUNNER_IDLE_TIMEOUT_SECONDS", "900"))
+OUT_CAP = 256 * 1024
+FS_INLINE_CAP = 256 * 1024
+FS_MAX_FILES = 200
+
+# set in main() once the public URL is known
+RUNNER_URL = ""
+_draining = threading.Event()      # /shutdown received (superseded) or SIGTERM/SIGINT
+_shutdown_flag = threading.Event() # lifetime reached / idle-exit
+_activity_lock = threading.Lock()
+_inflight = 0
+_last_activity = time.time()
+
+def log(msg):
+    print(f"[runner {RUNNER_ID} {RUNNER_OS}] {msg}", flush=True)
+
+def relay(method, path, body=None, query="", raw=None, timeout=60):
+    q = urllib.parse.quote
+    if query:
+        query = "&".join(f"{k}={q(v, safe='')}" for k, v in
+                         ((p.split("=", 1) for p in query.split("&") if p)))
+    url = f"{RELAY_URL}{path}{('?' + query) if query else ''}"
+    data = raw if raw is not None else (json.dumps(body).encode() if body is not None else None)
+    req = urllib.request.Request(url, data=data, method=method)
+    req.add_header("Authorization", f"Bearer {RUNNER_API_KEY}")
+    if raw is None:
+        req.add_header("Content-Type", "application/json")
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        payload = r.read()
+        try:
+            return json.loads(payload.decode())
+        except Exception:
+            return {"raw": payload}
+
+# ---------------- job execution (unchanged semantics) ----------------
+
+def child_env():
+    env = {"PATH": os.environ.get("PATH", ""), "HOME": os.environ.get("HOME", "")}
+    if RUNNER_OS == "windows":
+        for k in ("SYSTEMROOT", "COMSPEC", "USERPROFILE", "TEMP", "TMP", "PATHEXT"):
+            if k in os.environ:
+                env[k] = os.environ[k]
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    return env  # no RELAY_* by design
+
+def make_venv(workdir: Path, runtime: str):
+    venv = workdir / "venv"
+    tag = runtime.replace("python-", "venv-")
+    base = BASE_VENV_DIR / tag
+    if base.is_dir():
+        if RUNNER_OS == "windows":
+            subprocess.run(["cmd", "/c", "robocopy", str(base), str(venv), "/MIR", "/NJH"],
+                           capture_output=True, check=False)
+        else:
+            shutil.copytree(base, venv, symlinks=True)
+        return venv
+    try:
+        subprocess.run([sys.executable, "-m", "venv", "--copies", str(venv)],
+                       check=True, capture_output=True, timeout=300)
+        return venv
+    except Exception:
+        return None
+
+def venv_python(venv: Path) -> Path:
+    return venv / "Scripts" / "python.exe" if RUNNER_OS == "windows" else venv / "bin" / "python"
+
+def truncate(b):
+    if b is None:
+        return ""
+    return b[:OUT_CAP].decode(errors="replace") + ("\n[truncated]" if len(b) > OUT_CAP else "")
+
+def manifest(root: Path):
+    m = {}
+    for p in root.rglob("*"):
+        if p.is_file() and "venv" not in p.parts and "outputs" not in p.parts:
+            try:
+                m[p.relative_to(root).as_posix()] = (p.stat().st_mtime_ns, p.stat().st_size)
+            except OSError:
+                pass
+    return m
+
+def filesystem_state(root: Path, before: dict):
+    state = {}
+    for p in root.rglob("*"):
+        if not p.is_file() or "venv" in p.parts:
+            continue
+        rel = p.relative_to(root).as_posix()
+        key = (p.stat().st_mtime_ns, p.stat().st_size)
+        if before.get(rel) == key:
+            continue
+        blob = p.read_bytes()
+        if len(blob) <= FS_INLINE_CAP:
+            state[rel] = "b64:" + base64.b64encode(blob).decode()
+        else:
+            state[rel] = "sha256:" + hashlib.sha256(blob).hexdigest()
+        if len(state) >= FS_MAX_FILES:
+            state["_truncated"] = "sha256:cap"
+            break
+    return state
+
+def upload_artifacts(workdir: Path, job):
+    outdir = workdir / "outputs"
+    refs = []
+    if not outdir.is_dir():
+        return refs
+    for p in sorted(outdir.rglob("*")):
+        if not p.is_file():
+            continue
+        data = p.read_bytes()
+        ext = p.suffix.lower()
+        kind = ("image" if ext in {".png", ".jpg", ".jpeg", ".gif", ".webp", ".png", ".svg", ".bmp"}
+                else "audio" if ext in {".mp3", ".wav", ".flac", ".ogg", ".m4a", ".aac", ".opus"}
+                else "file")
+        try:
+            meta = relay("POST", "/worker/artifact", raw=data,
+                         query=f"job_id={job['job_id']}&batch_id={job.get('batch_id', '')}"
+                               f"&path={p.relative_to(workdir).as_posix()}&kind={kind}",
+                         timeout=300)
+        except Exception as e:
+            log(f"artifact upload failed for {job.get('job_id')}: {e.__class__.__name__}")
+            continue
+        refs.append({"artifact_id": meta["artifact_id"], "path": meta["path"], "kind": meta["kind"],
+                     "content_type": meta["content_type"], "size": meta["size"],
+                     "sha256": meta["sha256"]})
+    return refs
+
+def run_step(step, workdir, venv, runtime, job):
+    argv = shlex.split(step["entry_point"], posix=(RUNNER_OS != "windows"))
+    if venv and argv and os.path.basename(argv[0]) in ("python", "python3"):
+        argv[0] = str(venv_python(venv))
+    deps = step.get("dependencies") or []
+    if deps and "python" in runtime:
+        if venv is None:
+            return {"name": step["name"], "stdout": "", "stderr": "venv unavailable",
+                    "exit_code": 1, "timed_out": False, "category": "dependency_install_failed"}
+        r = subprocess.run([str(venv_python(venv)), "-m", "pip", "install", "-q", *deps],
+                           capture_output=True, timeout=600)
+        if r.returncode != 0:
+            return {"name": step["name"], "stdout": "", "stderr": truncate(r.stderr),
+                    "exit_code": r.returncode, "timed_out": False, "category": "dependency_install_failed"}
+    try:
+        r = subprocess.run(argv, cwd=workdir, capture_output=True,
+                           timeout=float(step.get("timeout", job.get("timeout", 60))),
+                           env=child_env(),
+                           input=(job.get("stdin") or "").encode() or None)
+        return {"name": step["name"], "stdout": truncate(r.stdout), "stderr": truncate(r.stderr),
+                "exit_code": r.returncode, "timed_out": False,
+                "category": "success" if r.returncode == 0 else "checker_error"}
+    except subprocess.TimeoutExpired as e:
+        return {"name": step["name"], "stdout": truncate(e.stdout), "stderr": truncate(e.stderr),
+                "exit_code": 124, "timed_out": True, "category": "timeout"}
+
+def execute_cell(job):
+    runtime = job.get("runtime", "python-3.12")
+    workdir = Path(tempfile.mkdtemp(prefix="archxcell_"))
+    try:
+        for rel, content in (job.get("files") or {}).items():
+            if rel.startswith("/") or ".." in Path(rel).parts:
+                return {"job_id": job["job_id"], "exit_code": 1, "timed_out": False,
+                        "category": "checker_error", "steps": [], "filesystem_state": None,
+                        "artifacts": [], "failure_reason": "unsafe path in files"}
+            dest = workdir / rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_text(content)
+
+        venv = make_venv(workdir, runtime) if runtime.startswith("python-") else None
+        if job.get("dependencies") and "python" in runtime:
+            step_res = run_step({"name": "install", "entry_point": "echo deps",
+                                 "dependencies": job["dependencies"]},
+                                workdir, venv, runtime, job)
+            if step_res.get("category") == "dependency_install_failed":
+                return {"job_id": job["job_id"], "exit_code": 1, "timed_out": False,
+                        "category": "dependency_install_failed", "steps": [step_res],
+                        "filesystem_state": None, "artifacts": [],
+                        "failure_reason": "job-level pip install failed"}
+
+        before = manifest(workdir)
+        steps = job.get("steps")
+        if not steps:
+            steps = [{"name": "run", "entry_point": job.get("entry_point"),
+                      "timeout": job.get("timeout", 60), "dependencies": []}]
+        results, final = [], "success"
+        for step in steps:
+            if not step.get("entry_point"):
+                continue
+            r = run_step(step, workdir, venv, runtime, job)
+            results.append(r)
+            if r["category"] != "success":
+                final = r["category"]
+                if job.get("stop_on_failure", True):
+                    break
+        artifacts = upload_artifacts(workdir, job)
+        fs = filesystem_state(workdir, before)
+        exit_code = results[-1]["exit_code"] if results else 1
+        return {"job_id": job["job_id"], "exit_code": exit_code,
+                "timed_out": any(r.get("timed_out") for r in results),
+                "category": final, "steps": results,
+                "filesystem_state": fs, "artifacts": artifacts,
+                "failure_reason": None}
+    except Exception as e:
+        return {"job_id": job["job_id"], "exit_code": 1, "timed_out": False,
+                "category": "infra_failure", "steps": [], "filesystem_state": None,
+                "artifacts": [], "failure_reason": e.__class__.__name__}
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
+
+def handle_cell(job):
+    global _inflight, _last_activity
+    with _activity_lock:
+        _inflight += 1
+        _last_activity = time.time()
+    t0 = time.time()
+    try:
+        result = execute_cell(job)
+    finally:
+        with _activity_lock:
+            _inflight -= 1
+            _last_activity = time.time()
+    try:
+        relay("POST", "/worker/result", body=result,
+              query=f"worker_id={RUNNER_ID}&url={RUNNER_URL}")
+    except Exception as e:
+        log(f"result report failed for {job.get('job_id')}: {e.__class__.__name__}")
+    log(f"cell {job.get('job_id')} -> {result['category']} in {time.time()-t0:.1f}s "
+        f"(artifacts={len(result.get('artifacts', []))})")
+
+# ---------------- intake server (relay pushes here) ----------------
+
+_job_queue: "queue.Queue[dict]" = queue.Queue()
+
+class IntakeHandler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def _authorized(self):
+        auth = self.headers.get("Authorization", "")
+        return auth == f"Bearer {RUNNER_API_KEY}"
+
+    def _send_json(self, code: int, obj: dict):
+        body = json.dumps(obj).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, fmt, *args):
+        pass  # access logs would echo payload sizes; keep CI logs clean
+
+    def do_GET(self):
+        if self.path.rstrip("/") == "/health":
+            if not self._authorized():
+                return self._send_json(401, {"detail": "Unauthorized"})
+            return self._send_json(200, {"ok": True, "draining": _draining.is_set()})
+        self._send_json(404, {"detail": "not found"})
+
+    def do_POST(self):
+        path = self.path.rstrip("/")
+        if not self._authorized():
+            return self._send_json(401, {"detail": "Unauthorized"})
+        if path == "/job":
+            if _draining.is_set() or _shutdown_flag.is_set():
+                return self._send_json(503, {"draining": True})
+            length = self.headers.get("Content-Length")
+            if length is None:
+                return self._send_json(411, {"detail": "Content-Length required"})
+            raw = self.rfile.read(int(length))   # no size cap — job files can be large
+            try:
+                job = json.loads(raw)
+            except Exception:
+                return self._send_json(422, {"detail": "invalid JSON"})
+            _job_queue.put(job)
+            return self._send_json(202, {"accepted": True, "job_id": job.get("job_id")})
+        if path == "/shutdown":
+            _draining.set()
+            return self._send_json(200, {"draining": True})
+        self._send_json(404, {"detail": "not found"})
+
+def start_intake_server(port: int) -> ThreadingHTTPServer:
+    server = ThreadingHTTPServer(("127.0.0.1", port), IntakeHandler)
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, name="intake", daemon=True).start()
+    return server
+
+def start_cloudflared(port: int):
+    """Open a quick tunnel; returns (process, public_url). No account, no secrets."""
+    proc = subprocess.Popen(
+        [CLOUDFLARED_BIN, "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{port}"],
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+    url_holder, got_url = [], threading.Event()
+    tunnel_re = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
+
+    def reader():
+        for line in proc.stdout:
+            m = tunnel_re.search(line)
+            if m and not got_url.is_set():
+                url_holder.append(m.group(0))
+                got_url.set()
+
+    threading.Thread(target=reader, name="cloudflared-reader", daemon=True).start()
+    if not got_url.wait(timeout=90):
+        proc.terminate()
+        raise RuntimeError("cloudflared did not report a public URL within 90s "
+                           "(is the cloudflared binary installed and the network open?)")
+    url = url_holder[0]
+    log(f"cloudflare quick tunnel established: {url}")
+    return proc, url
+
+# ---------------- main loop ----------------
+
+def consumer(deadline: float):
+    while True:
+        if _shutdown_flag.is_set() and _job_queue.empty():
+            return
+        if _draining.is_set() and _job_queue.empty():
+            return
+        try:
+            job = _job_queue.get(timeout=1.0)
+        except queue.Empty:
+            if time.time() > deadline + DRAIN_GRACE_SECONDS:
+                return
+            continue
+        handle_cell(job)
+
+def main():
+    global RUNNER_URL
+    if not RELAY_URL or not RUNNER_API_KEY:
+        sys.exit("RELAY_URL and RUNNER_API_KEY are required")
+    started = time.time()
+    deadline = started + LIFETIME
+    env_desc = {"platform": RUNNER_OS,
+                "os_version": os.environ.get("RUNNER_OS_VERSION", RUNNER_OS),
+                "runtimes": [t.strip() for t in os.environ.get("RUNTIME_TAGS", "python-3.12").split(",")],
+                "max_concurrent_jobs": MAX_CONCURRENT,
+                "notes": "v4-push"}
+
+    def _sig_handler(signum, frame):
+        _draining.set()
+    signal.signal(signal.SIGTERM, _sig_handler)
+    signal.signal(signal.SIGINT, _sig_handler)
+
+    server = start_intake_server(RUNNER_PORT)
+    log(f"intake listening on 127.0.0.1:{RUNNER_PORT}")
+
+    cf_proc = None
+    if RUNNER_LOCAL_URL:
+        RUNNER_URL = RUNNER_LOCAL_URL
+        log(f"DEV MODE — registering local URL {RUNNER_URL} (cloudflared skipped)")
+    else:
+        cf_proc, RUNNER_URL = start_cloudflared(RUNNER_PORT)
+
+    try:
+        relay("POST", "/worker/register",
+              {"worker_id": RUNNER_ID, "url": RUNNER_URL, "environment": env_desc},
+              timeout=30)
+        log(f"registered as {RUNNER_URL}; lifetime {LIFETIME}s")
+    except Exception as e:
+        server.shutdown()
+        if cf_proc:
+            cf_proc.terminate()
+        sys.exit(f"relay registration failed: {e.__class__.__name__}: {e}")
+
+    consumers = [threading.Thread(target=consumer, args=(deadline,),
+                                  name=f"cell-{i}", daemon=True)
+                 for i in range(MAX_CONCURRENT)]
+    for t in consumers:
+        t.start()
+
+    try:
+        while time.time() < deadline and not (_draining.is_set() and _job_queue.empty()):
+            with _activity_lock:
+                idle_for = time.time() - _last_activity if _inflight == 0 else 0.0
+            if _job_queue.empty() and idle_for > IDLE_TIMEOUT:
+                log(f"no work pushed for {IDLE_TIMEOUT}s — exiting to save runner minutes "
+                    f"(rerun via workflow_dispatch or next cron)")
+                break
+            time.sleep(1.0)
+    finally:
+        _shutdown_flag.set()
+        log("lifetime/drain reached — finishing in-flight cells (grace "
+            f"{DRAIN_GRACE_SECONDS}s), not accepting new ones")
+        end = time.time() + DRAIN_GRACE_SECONDS
+        while time.time() < end and any(t.is_alive() for t in consumers):
+            time.sleep(1.0)
+        try:
+            relay("POST", "/worker/done", {"worker_id": RUNNER_ID, "url": RUNNER_URL},
+                  timeout=30)
+            log("reported done")
+        except Exception:
+            pass
+        try:
+            server.shutdown()
+        except Exception:
+            pass
+        if cf_proc:
+            cf_proc.terminate()
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main())
