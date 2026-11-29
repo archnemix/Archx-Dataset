@@ -1,10 +1,11 @@
 name: runner-linux
 
 # Archx v4 verification runner — Linux. NO HF_TOKEN by design.
-# Hybrid mode (default): the worker opens 3 cloudflared quick tunnels to its intake
-# and registers all of them; the relay PUSHES jobs to the first reachable tunnel and
-# fails over to the next. A gentle 60s pull backstop (pull is NOT the primary path —
-# HF may flag bot-like polling) drains anything the push path misses.
+# Hybrid mode (default): the worker opens 3 cloudflared quick tunnels, each on its
+# OWN intake port (8788-8790), and registers all of them; the relay PUSHES jobs to
+# the first reachable tunnel and fails over to the next. A gentle 60s pull backstop
+# (pull is NOT the primary path — HF may flag bot-like polling) drains anything the
+# push path misses.
 # The 6-hour generation ends, a new one registers, and the relay pushes /shutdown
 # to the old tunnels.
 on:

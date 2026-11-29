@@ -175,8 +175,13 @@ polling, and 2-second polling is unnecessary anyway. **Hybrid mode is now the
 default everywhere** (worker + all three runner workflows):
 
 - Runner opens `RUNNER_TUNNELS` cloudflared quick tunnels (default 2, max 5;
-  workflows set linux/windows 3, macOS 2) all forwarding to the ONE intake on
-  127.0.0.1:8788, and registers `url` (primary, first tunnel) plus `urls` (all).
+  workflows set linux/windows 3, macOS 2), **each forwarding to its OWN intake
+  port** (`127.0.0.1:RUNNER_PORT`, `RUNNER_PORT+1`, … — one tunnel per port, per
+  operator requirement), and registers `url` (primary, first tunnel) plus `urls`
+  (all). A tunnel or port that fails to come up is skipped (the rest still
+  register); if ALL fail, push mode exits and hybrid degrades to the pull
+  backstop with `pull://` registration (register_worker tags it pull-mode, so the
+  relay never pushes into the void).
 - The relay claims atomically under the same lock as before, then in `_push_tick`
   POSTs `{worker_url}/job` to each registered URL **in order** — the first 2xx
   wins. Total failure ⇒ cell requeued with the usual claim-deadline semantics.

@@ -1,7 +1,7 @@
 name: runner-windows
 
 # Archx v4 verification runner — Windows. NO HF_TOKEN by design.
-# Hybrid mode (default): 3 quick tunnels (push primary, relay fails over in order)
+# Hybrid mode (default): 3 quick tunnels, one intake port each (8788-8790)
 # + a gentle 60s pull backstop. See runner_linux.yml header.
 on:
   schedule:

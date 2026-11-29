@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Archx runner v4 — Cloudflare quick-tunnel PUSH worker.
 
-The runner DIALS OUT only. On start it opens a local intake server on 127.0.0.1
-and one or more cloudflared quick tunnels (no Cloudflare account, no secrets),
-which yield public https://<random>.trycloudflare.com URLs. The runner registers
-those URLs with the relay; the relay PUSHES jobs to the first reachable tunnel and
-fails over to the next. In "hybrid" mode (default) a gentle pull backstop (default
-60 s) also drains claimed cells if every tunnel is unreachable.
+The runner DIALS OUT only. On start it opens one local intake server PER tunnel
+(127.0.0.1:RUNNER_PORT, +1, ...) and one cloudflared quick tunnel per intake
+(no Cloudflare account, no secrets), each yielding a public
+https://<random>.trycloudflare.com URL. The runner registers those URLs with the
+relay; the relay PUSHES jobs to the first reachable tunnel and fails over to the
+next. In "hybrid" mode (default) a gentle pull backstop (default 60 s) also drains
+cells if every tunnel is unreachable.
 
 Env:
   RELAY_URL               e.g. https://<space>.hf.space/dataset_verification
@@ -28,8 +29,10 @@ Env:
   RUNNER_MODE             "hybrid" (default): tunnel push PRIMARY + a gentle pull
                           backstop. "pull": no tunnels, polls {RELAY_URL}/worker/next
                           only. "push": tunnels only, no backstop.
-  RUNNER_TUNNELS          push tunnels to open (default 2, max 5); the relay fails
-                          over across them in order
+  RUNNER_TUNNELS          push tunnels to open (default 2, max 5). EACH tunnel gets
+                          its OWN intake port (RUNNER_PORT, RUNNER_PORT+1, ...) —
+                          never two tunnels on one port. The relay fails over
+                          across them in order
   RUNNER_POLL_SECONDS     pull backstop interval (default 60 — deliberately gentle;
                           do NOT set this to 2: HF may flag the Space for bot traffic)
 
@@ -457,27 +460,59 @@ def main():
     signal.signal(signal.SIGTERM, _sig_handler)
     signal.signal(signal.SIGINT, _sig_handler)
 
+    servers = []
     tunnel_procs = []
     if RUNNER_MODE == "pull":
         RUNNER_URL = f"pull://{RUNNER_ID}/{secrets.token_hex(8)}"
         urls = None
-        server = None
         log("pull mode — no inbound tunnel; polling /worker/next (gentle)")
-    else:
-        server = start_intake_server(RUNNER_PORT)
+    elif RUNNER_LOCAL_URL:
+        servers.append(start_intake_server(RUNNER_PORT))
+        RUNNER_URL = RUNNER_LOCAL_URL
+        urls = None
         log(f"intake listening on 127.0.0.1:{RUNNER_PORT}")
-        if RUNNER_LOCAL_URL:
-            RUNNER_URL = RUNNER_LOCAL_URL
-            urls = None
-            log(f"DEV MODE — registering local URL {RUNNER_URL} (cloudflared skipped)")
-        else:
-            urls = []
-            for _ in range(RUNNER_TUNNELS):
-                proc, u = start_cloudflared(RUNNER_PORT)
-                tunnel_procs.append(proc)
-                urls.append(u)
+        log(f"DEV MODE — registering local URL {RUNNER_URL} (cloudflared skipped)")
+    else:
+        # ONE intake port PER tunnel: RUNNER_PORT, RUNNER_PORT+1, ... — never two
+        # tunnels on one port
+        urls = []
+        for i in range(RUNNER_TUNNELS):
+            port = RUNNER_PORT + i
+            try:
+                srv = start_intake_server(port)
+            except OSError as e:
+                log(f"intake on port {port} unavailable ({e.__class__.__name__}) — "
+                    f"skipping tunnel {i + 1}")
+                continue
+            try:
+                proc, u = start_cloudflared(port)
+            except Exception as e:
+                log(f"tunnel {i + 1} on port {port} did not come up "
+                    f"({e.__class__.__name__}) — skipping")
+                try:
+                    srv.shutdown()
+                except Exception:
+                    pass
+                continue
+            servers.append(srv)
+            tunnel_procs.append(proc)
+            urls.append(u)
+        log(f"intake on {len(servers)} port(s) starting at {RUNNER_PORT}; "
+            f"opened {len(urls)} tunnel(s) — relay fails over across them")
+        if urls:
             RUNNER_URL = urls[0]
-            log(f"opened {len(urls)} tunnels — relay fails over across them")
+        elif RUNNER_MODE == "hybrid":
+            # graceful degradation: ride the gentle pull backstop with no tunnels
+            RUNNER_URL = f"pull://{RUNNER_ID}/{secrets.token_hex(8)}"
+            urls = None
+            log("no tunnels came up — hybrid degrades to gentle pull backstop only")
+        else:
+            for srv in servers:
+                try:
+                    srv.shutdown()
+                except Exception:
+                    pass
+            sys.exit("push mode: no tunnels came up — nothing can receive jobs")
 
     try:
         relay("POST", "/worker/register",
@@ -493,8 +528,11 @@ def main():
                              daemon=True).start()
             log(f"pull backstop active — every {RUNNER_POLL_SECONDS:.0f}s (gentle)")
     except Exception as e:
-        if server is not None:
-            server.shutdown()
+        for srv in servers:
+            try:
+                srv.shutdown()
+            except Exception:
+                pass
         for p in tunnel_procs:
             try:
                 p.terminate()
@@ -530,9 +568,9 @@ def main():
             log("reported done")
         except Exception:
             pass
-        if server is not None:
+        for srv in servers:
             try:
-                server.shutdown()
+                srv.shutdown()
             except Exception:
                 pass
         for p in tunnel_procs:

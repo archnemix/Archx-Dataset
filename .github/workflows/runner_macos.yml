@@ -2,7 +2,7 @@ name: runner-macos
 
 # Archx v4 verification runner — macOS. NO HF_TOKEN by design.
 # 10x minute multiplier: keep macOS cells OS-specific.
-# Hybrid mode (default): 2 cloudflared quick tunnels (push primary, relay fails over)
+# Hybrid mode (default): 2 cloudflared quick tunnels, one intake port each (8788-8789)
 # + a gentle 60s pull backstop. macOS keeps the smaller tunnel count (10x minutes);
 # the backstop covers both tunnels dying. See runner_linux.yml header.
 #
