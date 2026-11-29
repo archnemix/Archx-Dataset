@@ -245,3 +245,40 @@ most once per delivery — never three half-done outputs:
   nowhere, but batch_id is caller-chosen and unique per attempt) and execution
   of a cell that was genuinely requeued after losing its worker (must re-run —
   discarding it would deadlock the batch).
+
+## 11. Randomized heartbeat (added 2026-11-29)
+
+One sparse, irregular ping per worker per window — deliberately NOT bot-like
+(contrast: 2s polling, which the relay would flag as bot traffic):
+
+- **Window model.** `HEARTBEAT_WINDOW_SECONDS` (default **1800** = 30 min; 0 = off).
+  Inside each window every eligible worker gets exactly ONE ping, at an
+  **os.urandom-backed random offset** (`secrets.randbelow`) relative to the
+  window start. When the window finishes, the next window is created fresh —
+  "wait for the window to finish, then create a new one"; windows never overlap,
+  and no two windows reuse the same offsets.
+- **Eligibility.** Push-mode workers only (HTTP(S) tunnel URLs). Pull-mode
+  (`pull://`) workers are never pinged — they check in by polling `/worker/next`.
+  Reported-done/stale generations are skipped. Pings go to ALL registered tunnel
+  URLs of the worker in the same order as job pushes, but succeed on the first
+  2xx. GET `{tunnel}/health` with the runner bearer; 5s timeout
+  (`HEARTBEAT_TIMEOUT_SECONDS`).
+- **Observational only.** The heartbeat NEVER changes push eligibility or worker
+  status — if HF's egress to trycloudflare.com is blocked, that's a signal, not
+  the workers' fault, and the push path already has its own eviction
+  (`max_push_failures`). It only updates per-worker `last_heartbeat_at` /
+  `last_heartbeat_ok_at` / `heartbeat_failures` (persisted, shown redacted in
+  `/desktop/status`) and a `worker_heartbeat` ledger event.
+- **Anti-bot.** Sparse (1 ping / worker / 30 min), irregular (random offset per
+  worker per window), uncorrelated across workers and windows (secrets/os.urandom),
+  and one-directional (the runner never initiates contact with HF — it only
+  answers). The runner needs NO changes: it already answers authenticated
+  GET `/health`.
+- **Doubles as an egress canary.** A heartbeat to a trycloudflare tunnel tests
+  exactly the hop that killed every push attempt in 2026-11-28 production. After
+  redeploy: healthy heartbeat ⇒ HF→tunnel egress works (and pushes will succeed);
+  failing heartbeat ⇒ egress blocked — trycloudflare tunnel redundancy will NOT
+  save us and we move to alternatives (needs user sign-off).
+- Verification: `space/tests/heartbeat_test.py` (2s window; healthy stub pings OK,
+  unreachable stub accrues failures, pull-mode worker never pinged, eligibility
+  untouched) — PASS. Main e2e (13 legs) unaffected — PASS.

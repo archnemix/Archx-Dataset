@@ -101,6 +101,15 @@ class Store:
         self.totals = {"batches": 0, "cells": 0, "completed": 0}
         self.push_failures: Dict[int, int] = {}
         self._push_next: Dict[str, float] = {}   # job_id -> earliest next push attempt
+        # randomized heartbeat: one sparse ping per worker per window at an
+        # os.urandom-backed random offset (never 2s polling — deliberately NOT
+        # bot-like). Observational only: never affects push eligibility.
+        self.heartbeat_window = float(os.getenv("HEARTBEAT_WINDOW_SECONDS", "1800"))   # 30 min; 0 = off
+        self.heartbeat_timeout = float(os.getenv("HEARTBEAT_TIMEOUT_SECONDS", "5.0"))
+        self._heartbeat_window_start = 0.0
+        self._heartbeat_due: Dict[int, float] = {}    # worker_id -> ping ts in current window
+        self._heartbeat_done: set = set()             # pinged this window
+        self._heartbeat_inflight: set = set()         # ping in progress
 
         self._load_state()
         # every queued cell (incl. crash-recovered) needs a push attempt
@@ -218,6 +227,10 @@ class Store:
                     self._flush_state_locked()
             except Exception:
                 logger.exception("background sweep error")
+            try:
+                self._heartbeat_tick()             # sparse + randomized; observational
+            except Exception:
+                logger.exception("background heartbeat tick error")
 
     def stop(self):
         self._stop.set()
@@ -480,7 +493,11 @@ class Store:
             return None
         return {"worker_id": worker_id, "environment": w["environment"],
                 "registered_at": iso(w["registered_at"]), "last_seen_at": iso(w["last_seen_at"]),
-                "status": self._worker_status(worker_id)}
+                "status": self._worker_status(worker_id),
+                "last_heartbeat_at": iso(w.get("last_heartbeat_at")),
+                "last_heartbeat_ok_at": iso(w.get("last_heartbeat_ok_at")),
+                "last_heartbeat_ok": w.get("last_heartbeat_ok"),
+                "heartbeat_failures": w.get("heartbeat_failures", 0)}
 
     def _worker_status(self, worker_id: int):
         w = self.workers.get(worker_id)
@@ -548,6 +565,82 @@ class Store:
             self._flush_state_locked()
             self._wake()
             return released
+
+    # ============ randomized heartbeat ============
+    def _heartbeat_tick(self):
+        if self.heartbeat_window <= 0:
+            return
+        t = now()
+        if self._heartbeat_window_start == 0.0:
+            self._heartbeat_window_start = (t // self.heartbeat_window) * self.heartbeat_window
+        if t >= self._heartbeat_window_start + self.heartbeat_window:
+            # roll to the CURRENT window (snap, don't step) — fresh dues, fresh offsets
+            self._heartbeat_window_start = (t // self.heartbeat_window) * self.heartbeat_window
+            self._heartbeat_due.clear()
+            with self.lock:
+                self._heartbeat_done.clear()
+            logger.info("heartbeat: new window, %d worker(s) to schedule", len(self.workers))
+        span = max(1, int(self.heartbeat_window))
+        due_now = []
+        with self.lock:
+            for key, w in self.workers.items():
+                try:
+                    wid = int(w.get("worker_id", key))
+                except (TypeError, ValueError):
+                    continue
+                if w.get("pull_mode") or w.get("reported_done"):
+                    continue                              # pull workers check in by polling
+                if wid in self._heartbeat_done or wid in self._heartbeat_inflight:
+                    continue
+                if wid not in self._heartbeat_due:
+                    # os.urandom-backed (secrets) — every worker its own offset,
+                    # every window different: irregular, never in lockstep
+                    self._heartbeat_due[wid] = self._heartbeat_window_start + secrets.randbelow(span)
+                elif t >= self._heartbeat_due[wid]:
+                    due_now.append(wid)
+            for wid in due_now:
+                self._heartbeat_due.pop(wid, None)
+                self._heartbeat_inflight.add(wid)
+        for wid in due_now:
+            w = self.workers.get(wid)
+            urls = self._worker_urls(w) if w else []
+            urls = [u for u in urls if u.startswith(("http://", "https://"))]
+            if not urls:
+                with self.lock:
+                    self._heartbeat_inflight.discard(wid)
+                    self._heartbeat_done.add(wid)
+                continue
+            threading.Thread(target=self._heartbeat_ping, args=(wid, urls),
+                             name=f"hb-{wid}", daemon=True).start()
+
+    def _heartbeat_ping(self, worker_id: int, urls: List[str]):
+        ok = False
+        for u in urls:                                # same tunnel order as pushes
+            try:
+                req = urllib.request.Request(u.rstrip("/") + "/health", method="GET")
+                req.add_header("Authorization", f"Bearer {self.push_bearer}")
+                with urllib.request.urlopen(req, timeout=self.heartbeat_timeout) as resp:
+                    if resp.status == 200:
+                        ok = True
+                        break
+            except Exception as e:
+                # never log the URL; class name only
+                logger.info("heartbeat to worker %d: %s", worker_id, e.__class__.__name__)
+        with self.lock:
+            w = self.workers.get(worker_id)
+            if w is not None:
+                w["last_heartbeat_at"] = now()
+                w["last_heartbeat_ok"] = ok
+                if ok:
+                    w["last_heartbeat_ok_at"] = now()
+                    w["heartbeat_failures"] = 0
+                else:
+                    w["heartbeat_failures"] = int(w.get("heartbeat_failures", 0)) + 1
+            self._event("worker_heartbeat", worker_id=worker_id, ok=ok)
+            self._flush_state_locked()
+            self._heartbeat_inflight.discard(worker_id)
+            self._heartbeat_done.add(worker_id)
+        logger.info("heartbeat to worker %d: %s", worker_id, "ok" if ok else "FAILED")
 
     # ============ expiry / retention ============
     def _abandon_cell_locked(self, meta: JobMeta, reason: str):
