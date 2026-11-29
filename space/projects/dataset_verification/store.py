@@ -78,7 +78,7 @@ def _http_push_json(url: str, payload: dict, bearer: str, timeout: float = 8.0) 
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return 200 <= resp.status < 300
     except Exception as e:
-        logger.warning("push to %s failed: %s", url, e.__class__.__name__)
+        logger.warning("push to %s failed: %s: %s", url, e.__class__.__name__, str(e)[:120])
         return False
 
 class Store:
@@ -208,11 +208,14 @@ class Store:
     def _bg_loop(self):
         while not self._stop.wait(1.0):
             try:
+                self._push_tick()                      # pushes are the critical path
+            except Exception:
+                logger.exception("background push tick error")
+            try:
                 with self.lock:
                     self._expire_claims_locked()
                     self._sweep_locked()
                     self._flush_state_locked()
-                self._push_tick()
             except Exception:
                 logger.exception("background sweep error")
 
@@ -228,9 +231,14 @@ class Store:
             claimed = self._claim_for_push_locked(max_claims=4)
         if not claimed:
             return
-        for job_id, worker_id, url, payload in claimed:
-            ok = _http_push_json(url.rstrip("/") + "/job", payload, self.push_bearer, timeout=8.0)
-            self._settle_push(job_id, worker_id, url, ok)
+        for job_id, worker_id, urls, payload in claimed:
+            ok = False
+            for u in urls:                       # tunnel failover: first 2xx wins
+                if _http_push_json(u.rstrip("/") + "/job", payload, self.push_bearer,
+                                   timeout=8.0):
+                    ok = True
+                    break
+            self._settle_push(job_id, worker_id, urls[0], ok)
 
     def _claim_for_push_locked(self, max_claims: int = 4):
         t = now()
@@ -261,7 +269,7 @@ class Store:
             meta.claimed_worker_url = w["url"]
             meta.claimed_at = t
             meta.claim_deadline = t + meta.timeout + self.claim_buffer
-            claimed.append((jid, w["worker_id"], w["url"], payload))
+            claimed.append((jid, w["worker_id"], self._worker_urls(w), payload))
             del self._push_next[jid]
         if claimed:
             self._flush_state_locked()
@@ -434,14 +442,26 @@ class Store:
             return self._batch_public_locked(batch_id)
 
     # ============ worker lifecycle ============
-    def register_worker(self, worker_id: int, url: str, environment: dict):
+    @staticmethod
+    def _worker_urls(w: dict) -> List[str]:
+        urls = w.get("urls") or []
+        if w.get("url") and w["url"] not in urls:
+            urls = [w["url"]] + urls
+        return urls or [w.get("url", "")]
+
+    def register_worker(self, worker_id: int, url: str, environment: dict,
+                        urls: Optional[List[str]] = None):
         """Returns (public_view, old_url_to_supersede|None)."""
         with self.lock:
             prev = self.workers.get(worker_id)
             old_url = prev.get("url") if prev else None
             superseded = bool(prev and prev.get("url") != url)
+            all_urls = urls or [url]
+            if url not in all_urls:
+                all_urls = [url] + list(all_urls)
             self.workers[worker_id] = {
-                "worker_id": worker_id, "url": url, "environment": environment,
+                "worker_id": worker_id, "url": url, "urls": all_urls,
+                "environment": environment,
                 "registered_at": now(), "last_seen_at": now(), "reported_done": False,
                 "pull_mode": url.startswith("pull://")}
             self.push_failures[worker_id] = 0
@@ -479,7 +499,9 @@ class Store:
             meta = self.jobs.get(result.job_id)
             if meta is None:
                 raise KeyError("cell not found")
-            if meta.claimed_by != worker_id or meta.claimed_worker_url != url:
+            w = self.workers.get(worker_id)
+            known = set(self._worker_urls(w)) if w else set()
+            if meta.claimed_by != worker_id or (url not in known and url != meta.claimed_worker_url):
                 raise PermissionError("cell not claimed by this worker instance")
             self._complete_cell_locked(meta, result.model_dump())
             self.push_failures[worker_id] = 0
@@ -504,11 +526,11 @@ class Store:
         with self.lock:
             released = []
             w = self.workers.get(worker_id)
-            if w and w["url"] == url:
+            if w and url in self._worker_urls(w):
                 w["reported_done"] = True
                 w["last_seen_at"] = now()
                 for meta in self.jobs.values():
-                    if meta.status == "claimed" and meta.claimed_by == worker_id and meta.claimed_worker_url == url:
+                    if meta.status == "claimed" and meta.claimed_by == worker_id:
                         self._abandon_cell_locked(meta, "worker reported done")
                         released.append(meta.job_id)
             self._flush_state_locked()

@@ -14,6 +14,9 @@ Covers:
   7. consume batch -> status complete, remaining 0
   8. pull mode: worker registers pull:// (no inbound tunnel), claims via /worker/next,
      executes, reports, batch complete
+  9. hybrid mode: tunnel push + gentle puller backstop in one worker — batch completes
+ 10. multi-tunnel failover: relay registered urls=[dead, black-hole]; push lands on the
+     second tunnel; /worker/result accepted from any registered url
 """
 import hashlib
 import json
@@ -37,6 +40,8 @@ LINUX2_PORT = 8803
 BH_WIN_PORT = 8812
 BH_CRASH_PORT = 8810
 BH_SUPER_PORT = 8811
+BH_FAIL_PORT = 8813
+HYBRID_PORT = 8814
 ENV = dict(os.environ, PERSIST_DIR=PERSIST_DIR,
            RUNNER_API_KEY="runner-key", AGENT_API_KEY="agent-key",
            PUSH_URL_HOST_SUFFIX="*", RETENTION_SECONDS="10800")
@@ -80,6 +85,20 @@ def start_worker(name, runner_id, runner_os, port, tags="python-3.11,python-3.12
                RUNNER_LOCAL_URL=f"http://127.0.0.1:{port}",
                RUNNER_MODE="push",
                MAX_CONCURRENT_JOBS="4", RUNNER_LIFETIME_SECONDS="240",
+               BASE_VENV_DIR="/tmp/relay_v4_novenv")
+    logf = open(f"/tmp/relay_v4_{name}.log", "w")
+    return subprocess.Popen([sys.executable, os.path.join(REPO, "tools", "runner", "worker.py")],
+                            env=env, cwd=REPO, stdout=logf, stderr=subprocess.STDOUT)
+
+def start_worker_hybrid(name, runner_id, runner_os, port, tags="python-3.12"):
+    env = dict(os.environ,
+               RELAY_URL=BASE, RUNNER_API_KEY="runner-key",
+               RUNNER_ID=str(runner_id), RUNNER_OS=runner_os,
+               RUNTIME_TAGS=tags, RUNNER_PORT=str(port),
+               RUNNER_LOCAL_URL=f"http://127.0.0.1:{port}",
+               RUNNER_MODE="hybrid", RUNNER_POLL_SECONDS="2",
+               MAX_CONCURRENT_JOBS="2", RUNNER_LIFETIME_SECONDS="240",
+               RUNNER_IDLE_TIMEOUT_SECONDS="120",
                BASE_VENV_DIR="/tmp/relay_v4_novenv")
     logf = open(f"/tmp/relay_v4_{name}.log", "w")
     return subprocess.Popen([sys.executable, os.path.join(REPO, "tools", "runner", "worker.py")],
@@ -304,6 +323,54 @@ def main():
                 pull_worker.wait(timeout=15)
             except Exception:
                 pull_worker.kill()
+
+        # ---- hybrid mode: push primary + gentle pull backstop in one worker ----
+        req("POST", "/desktop/batch",
+            {"batch_id": "batch_v4_hybrid",
+             "jobs": [{"job_id": "job_hybrid1", "platform": "linux", "runtime": "python-3.12",
+                       "files": {"main.py": "print('hybrid-ok')\n"},
+                       "entry_point": "python main.py", "timeout": 60}]})
+        hybrid_worker = start_worker_hybrid("hybrid1", 31, "linux", HYBRID_PORT,
+                                            tags="python-3.12")
+        try:
+            wait_for(lambda: req("GET", "/desktop/batch/batch_v4_hybrid")["status"] == "complete",
+                     120, "hybrid-mode cell completed", interval=2.0)
+            ok.append("hybrid mode: tunnel push + pull backstop coexist; batch complete")
+        finally:
+            hybrid_worker.terminate()
+            try:
+                hybrid_worker.wait(timeout=15)
+            except Exception:
+                hybrid_worker.kill()
+
+        # ---- multi-tunnel failover + result from a non-primary registered url ----
+        req("POST", "/desktop/batch",
+            {"batch_id": "batch_v4_failover",
+             "jobs": [{"job_id": "job_failover1", "platform": "linux", "runtime": "python-3.12",
+                       "files": {"main.py": "print('failover-ok')\n"},
+                       "entry_point": "python main.py", "timeout": 60}]})
+        bh_fail = BlackHole(BH_FAIL_PORT)
+        req("POST", "/worker/register",
+            {"worker_id": 41, "url": "http://127.0.0.1:9",
+             "urls": ["http://127.0.0.1:9", f"http://127.0.0.1:{BH_FAIL_PORT}"],
+             "environment": {"platform": "linux", "os_version": "ubuntu",
+                             "runtimes": ["python-3.12"], "max_concurrent_jobs": 1}},
+            key="runner-key")
+        wait_for(lambda: "/job" in bh_fail.records, 30,
+                 "push failed over from dead primary tunnel to second tunnel", interval=1.0)
+        cell_id = req("GET", "/desktop/batch/batch_v4_failover")["results"][0]["job_id"]
+        req("POST", "/worker/result",
+            {"job_id": cell_id, "exit_code": 0, "timed_out": False,
+             "category": "success",
+             "steps": [{"name": "run", "stdout": "failover-ok", "stderr": "",
+                        "exit_code": 0, "timed_out": False}],
+             "filesystem_state": None, "artifacts": []},
+            key="runner-key",
+            query=f"worker_id=41&url=http://127.0.0.1:{BH_FAIL_PORT}")
+        fin3 = req("GET", "/desktop/batch/batch_v4_failover", query="consume=true")
+        assert fin3["status"] == "complete"
+        bh_fail.stop()
+        ok.append("multi-tunnel failover: push over 2nd tunnel; result accepted from 2nd url")
 
         fin2 = req("GET", "/desktop/batch/batch_v4_crash", query="consume=true")
         assert fin2["status"] == "complete"

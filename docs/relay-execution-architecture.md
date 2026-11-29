@@ -161,7 +161,7 @@ After acceptance: write to `staging/` (ephemeral) → `control/upload_request.js
 - `tools/agent/relay_client.py` reads `AGENT_API_KEY`; worker reads `RUNNER_API_KEY`
   and `RELAY_URL` only.
 
-## 9. Pull mode (default since 2026-11-28) — push is legacy
+## 9. Hybrid transport (default since 2026-11-29) — push primary, pull backstop
 
 Production evidence (2026-11-28, macOS runner, batch_smoke_1795871817): the relay
 accepted registration, then every push to the runner's Cloudflare quick tunnel
@@ -169,22 +169,40 @@ landed as nothing — the runner saw zero jobs, its cells sat queued, the worker
 flipped unresponsive, and the batch stalled until the agent timed out. The
 runner→HF direction (register, poll, health) was proven healthy in the same run.
 
-**Pull mode** removes the HF→runner hop entirely:
+A pull-based fix was shipped (v5, commit `8cb4321`) and worked locally, but on
+2026-11-29 the user rejected routine polling: the HF Space may flag bot-like
+polling, and 2-second polling is unnecessary anyway. **Hybrid mode is now the
+default everywhere** (worker + all three runner workflows):
 
-- Runner registers with an opaque `pull://<worker_id>/<token>` URL (no inbound
-  endpoint, no cloudflared). The relay stores `pull_mode: true` on the worker and
-  never pushes to it.
-- Runner polls `POST /worker/next {worker_id, url, limit}` every `RUNNER_POLL_SECONDS`
-  (default 2). The relay claims the oldest queued cells eligible for that worker —
-  atomically, under the same lock, with the same `claim_deadline` requeue semantics
-  as push claims.
-- A 409 from `/worker/next` means a newer runner generation superseded this one —
-  the worker drains and exits cleanly.
-- Crash recovery is unchanged (expired claims are requeued; a dead runner's cells
-  are picked up by the next poll).
-- Everything else is identical: batches, artifacts, receipts, the artifact sha256
-  contract, the agent's submit→poll→download→consume loop, and the two audience keys.
+- Runner opens `RUNNER_TUNNELS` cloudflared quick tunnels (default 2, max 5;
+  workflows set linux/windows 3, macOS 2) all forwarding to the ONE intake on
+  127.0.0.1:8788, and registers `url` (primary, first tunnel) plus `urls` (all).
+- The relay claims atomically under the same lock as before, then in `_push_tick`
+  POSTs `{worker_url}/job` to each registered URL **in order** — the first 2xx
+  wins. Total failure ⇒ cell requeued with the usual claim-deadline semantics.
+  `/worker/result` and `/worker/done` are accepted from ANY registered URL of the
+  worker (not just the primary), so a cell claimed via tunnel #1 can report via #2.
+- Background loop: push tick runs FIRST each 1s cycle and maintenance (claim
+  expiry / sweep / state flush) runs in isolated steps after it — a sweep bug can
+  never starve dispatch again, and failures are logged separately.
+- Push failures now log the exception class + first 120 chars of the message
+  (tunnel URLs are ephemeral; still no secrets) to make the HF→tunnel hop
+  diagnosable from committed logs.
+- **Pull backstop**: in hybrid mode a puller thread also polls
+  `POST /worker/next {worker_id, url, limit}` every `RUNNER_POLL_SECONDS`
+  (default **60** — deliberately gentle; never set this to 2 in production).
+  It shares the atomic `claim_next` path, so push and backstop can never
+  double-claim. A 409 means superseded ⇒ drain and exit. If pushes work, the
+  backstop is a no-op (queue is empty when it polls).
+- `RUNNER_MODE`: `hybrid` (default) | `pull` (no tunnels at all — opt-in only,
+  requires user approval to use in CI) | `push` (tunnels only, no backstop).
 
-Push mode remains available via `RUNNER_MODE=push` (e.g. on infrastructure where the
-inbound hop is proven), but it is no longer the default anywhere, and the runner
-workflows no longer install cloudflared.
+Verification (2026-11-29, local e2e FULL PASS): leg 9 hybrid coexist (push + pull
+backstop in one worker, batch complete), leg 10 multi-tunnel failover (relay
+registered `urls=[dead, blackhole]`, push landed on the 2nd tunnel, result accepted
+from the 2nd URL), plus all previous legs.
+
+**Standing risk**: if HF blocks the trycloudflare.com egress class categorically,
+tunnel redundancy does not cure it — the live round-trip run is the arbiter.
+Alternatives (other tunnel providers, or pull-only as an approved fallback) need
+explicit user sign-off.

@@ -1,7 +1,8 @@
 name: runner-windows
 
 # Archx v4 verification runner — Windows. NO HF_TOKEN by design.
-# Pull mode (default): no inbound tunnel at all — the worker polls {RELAY_URL}/worker/next.
+# Hybrid mode (default): 3 quick tunnels (push primary, relay fails over in order)
+# + a gentle 60s pull backstop. See runner_linux.yml header.
 on:
   schedule:
     - cron: "10 */5 * * *"
@@ -42,6 +43,17 @@ jobs:
             6.0.x
             8.0.x
 
+      - name: Install cloudflared (pinned 2026.11.2)
+        shell: pwsh
+        run: |
+          $url = "https://github.com/cloudflare/cloudflared/releases/download/2026.11.2/cloudflared-windows-amd64.exe"
+          $dest = Join-Path $env:RUNNER_TEMP "cloudflared.exe"
+          Invoke-WebRequest -Uri $url -OutFile $dest
+          $hash = (Get-FileHash -Path $dest -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne "555b46c85582461d189cac30d14ad05480d612613801be9f110b8ce08c5b2113") { throw "cloudflared sha256 mismatch" }
+          & $dest --version
+          echo "CLOUDFLARED_BIN=$dest" >> $env:GITHUB_ENV
+
       - name: Build base venvs
         run: |
           New-Item -ItemType Directory -Force -Path C:\venvs | Out-Null
@@ -50,13 +62,17 @@ jobs:
             try { & py "-$($V)" -m venv --copies "C:\venvs\venv-$V" } catch { & python -m venv --copies "C:\venvs\venv-$V" }
           }
 
-      - name: Run worker (pull — polls the relay, no inbound tunnel)
+      - name: Run worker (hybrid — 3 tunnels, push primary + gentle pull backstop)
         env:
           RELAY_URL: ${{ vars.RELAY_URL || secrets.RELAY_URL }}
           RUNNER_API_KEY: ${{ secrets.RUNNER_API_KEY }}
           RUNNER_ID: "4"
           RUNNER_OS: windows
           RUNNER_OS_VERSION: windows-latest
+          RUNNER_MODE: hybrid
+          RUNNER_TUNNELS: "3"
+          RUNNER_POLL_SECONDS: "60"
+
           RUNTIME_TAGS: python-3.10,python-3.11,python-3.12,python-3.13,node-18,node-20,node-22,java-21,dotnet-6,dotnet-8
           MAX_CONCURRENT_JOBS: "3"
           RUNNER_LIFETIME_SECONDS: "20400"

@@ -2,9 +2,11 @@
 """Archx runner v4 — Cloudflare quick-tunnel PUSH worker.
 
 The runner DIALS OUT only. On start it opens a local intake server on 127.0.0.1
-and a cloudflared quick tunnel (no Cloudflare account, no secrets) which yields a
-public https://<random>.trycloudflare.com URL. The runner registers that URL with
-the relay; the relay then PUSHES jobs to it (POST /job). No polling, no SSE.
+and one or more cloudflared quick tunnels (no Cloudflare account, no secrets),
+which yield public https://<random>.trycloudflare.com URLs. The runner registers
+those URLs with the relay; the relay PUSHES jobs to the first reachable tunnel and
+fails over to the next. In "hybrid" mode (default) a gentle pull backstop (default
+60 s) also drains claimed cells if every tunnel is unreachable.
 
 Env:
   RELAY_URL               e.g. https://<space>.hf.space/dataset_verification
@@ -23,6 +25,13 @@ Env:
   RUNNER_LOCAL_URL        DEV ONLY: skip cloudflared and register this URL directly
                           (for local integration tests where runner and relay
                           share a host). Never set this in CI.
+  RUNNER_MODE             "hybrid" (default): tunnel push PRIMARY + a gentle pull
+                          backstop. "pull": no tunnels, polls {RELAY_URL}/worker/next
+                          only. "push": tunnels only, no backstop.
+  RUNNER_TUNNELS          push tunnels to open (default 2, max 5); the relay fails
+                          over across them in order
+  RUNNER_POLL_SECONDS     pull backstop interval (default 60 — deliberately gentle;
+                          do NOT set this to 2: HF may flag the Space for bot traffic)
 
 Security: the intake server binds 127.0.0.1; the public surface is the Cloudflare
 edge + TLS. Every request to /job and /shutdown requires the RUNNER_API_KEY bearer,
@@ -58,8 +67,9 @@ RUNNER_ID = int(os.environ.get("RUNNER_ID", "1"))
 RUNNER_OS = os.environ.get("RUNNER_OS", sys.platform)
 RUNNER_PORT = int(os.environ.get("RUNNER_PORT", "8788"))
 CLOUDFLARED_BIN = os.environ.get("CLOUDFLARED_BIN", "cloudflared")
-RUNNER_MODE = os.environ.get("RUNNER_MODE", "pull").lower()   # pull (default) | push (legacy)
-RUNNER_POLL_SECONDS = float(os.environ.get("RUNNER_POLL_SECONDS", "2"))
+RUNNER_MODE = os.environ.get("RUNNER_MODE", "hybrid").lower()   # hybrid | pull | push
+RUNNER_TUNNELS = max(1, min(5, int(os.environ.get("RUNNER_TUNNELS", "2"))))
+RUNNER_POLL_SECONDS = float(os.environ.get("RUNNER_POLL_SECONDS", "60"))
 RUNNER_LOCAL_URL = os.environ.get("RUNNER_LOCAL_URL", "").rstrip("/")   # dev escape hatch
 LIFETIME = int(os.environ.get("RUNNER_LIFETIME_SECONDS", "20400"))
 MAX_CONCURRENT = int(os.environ.get("MAX_CONCURRENT_JOBS", "4"))
@@ -447,36 +457,49 @@ def main():
     signal.signal(signal.SIGTERM, _sig_handler)
     signal.signal(signal.SIGINT, _sig_handler)
 
+    tunnel_procs = []
     if RUNNER_MODE == "pull":
         RUNNER_URL = f"pull://{RUNNER_ID}/{secrets.token_hex(8)}"
+        urls = None
         server = None
-        cf_proc = None
-        log("pull mode — no inbound tunnel; polling /worker/next")
+        log("pull mode — no inbound tunnel; polling /worker/next (gentle)")
     else:
         server = start_intake_server(RUNNER_PORT)
         log(f"intake listening on 127.0.0.1:{RUNNER_PORT}")
         if RUNNER_LOCAL_URL:
             RUNNER_URL = RUNNER_LOCAL_URL
-            cf_proc = None
+            urls = None
             log(f"DEV MODE — registering local URL {RUNNER_URL} (cloudflared skipped)")
         else:
-            cf_proc, RUNNER_URL = start_cloudflared(RUNNER_PORT)
+            urls = []
+            for _ in range(RUNNER_TUNNELS):
+                proc, u = start_cloudflared(RUNNER_PORT)
+                tunnel_procs.append(proc)
+                urls.append(u)
+            RUNNER_URL = urls[0]
+            log(f"opened {len(urls)} tunnels — relay fails over across them")
 
     try:
         relay("POST", "/worker/register",
-              {"worker_id": RUNNER_ID, "url": RUNNER_URL, "environment": env_desc},
+              {"worker_id": RUNNER_ID, "url": RUNNER_URL, "urls": urls,
+               "environment": env_desc},
               timeout=30)
         if RUNNER_MODE == "pull":
             log(f"registered as worker {RUNNER_ID} (pull mode); lifetime {LIFETIME}s")
+        else:
+            log(f"registered {len(urls or [RUNNER_URL])} tunnel(s); lifetime {LIFETIME}s")
+        if RUNNER_MODE in ("pull", "hybrid"):
             threading.Thread(target=puller, args=(deadline,), name="puller",
                              daemon=True).start()
-        else:
-            log(f"registered as {RUNNER_URL}; lifetime {LIFETIME}s")
+            log(f"pull backstop active — every {RUNNER_POLL_SECONDS:.0f}s (gentle)")
     except Exception as e:
         if server is not None:
             server.shutdown()
-        if cf_proc:
-            cf_proc.terminate()
+        for p in tunnel_procs:
+            try:
+                p.terminate()
+            except Exception:
+                pass
         sys.exit(f"relay registration failed: {e.__class__.__name__}: {e}")
 
     consumers = [threading.Thread(target=consumer, args=(deadline,),
@@ -512,8 +535,11 @@ def main():
                 server.shutdown()
             except Exception:
                 pass
-        if cf_proc:
-            cf_proc.terminate()
+        for p in tunnel_procs:
+            try:
+                p.terminate()
+            except Exception:
+                pass
     return 0
 
 if __name__ == "__main__":

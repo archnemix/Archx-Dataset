@@ -1,9 +1,12 @@
 name: runner-linux
 
 # Archx v4 verification runner — Linux. NO HF_TOKEN by design.
-# Pull mode (default): no inbound tunnel — the worker polls {RELAY_URL}/worker/next.
-# the relay POSTs jobs to that tunnel URL. No polling, no SSE. The 6-hour generation
-# ends, a new one registers, and the relay pushes a /shutdown to the old tunnel.
+# Hybrid mode (default): the worker opens 3 cloudflared quick tunnels to its intake
+# and registers all of them; the relay PUSHES jobs to the first reachable tunnel and
+# fails over to the next. A gentle 60s pull backstop (pull is NOT the primary path —
+# HF may flag bot-like polling) drains anything the push path misses.
+# The 6-hour generation ends, a new one registers, and the relay pushes /shutdown
+# to the old tunnels.
 on:
   schedule:
     - cron: "0 */5 * * *"
@@ -50,6 +53,13 @@ jobs:
             8.0.x
       - uses: dtolnay/rust-toolchain@stable
 
+      - name: Install cloudflared (pinned 2026.11.2)
+        run: |
+          curl -fsSL -o /tmp/cloudflared-linux-amd64.deb https://github.com/cloudflare/cloudflared/releases/download/2026.11.2/cloudflared-linux-amd64.deb
+          echo "420c785222100e1e6bf9f692aca24ce0971d7918f642c52cf8ad8b6af5b41d2d  /tmp/cloudflared-linux-amd64.deb" | sha256sum -c -
+          sudo dpkg -i /tmp/cloudflared-linux-amd64.deb
+          cloudflared --version
+
       - name: Build base venvs (copied per job; never pip-installed twice)
         run: |
           sudo mkdir -p /opt/venvs
@@ -59,13 +69,17 @@ jobs:
           done
           sudo chmod -R a+rwX /opt/venvs
 
-      - name: Run worker (pull — polls the relay, no inbound tunnel)
+      - name: Run worker (hybrid — 3 tunnels, push primary + gentle pull backstop)
         env:
           RELAY_URL: ${{ vars.RELAY_URL || secrets.RELAY_URL }}
           RUNNER_API_KEY: ${{ secrets.RUNNER_API_KEY }}
           RUNNER_ID: "1"
           RUNNER_OS: linux
           RUNNER_OS_VERSION: ubuntu-latest
+          RUNNER_MODE: hybrid
+          RUNNER_TUNNELS: "3"
+          RUNNER_POLL_SECONDS: "60"
+
           RUNTIME_TAGS: python-3.10,python-3.11,python-3.12,python-3.13,node-18,node-20,node-22,java-21,go-1.23,rust-stable,gcc-14,dotnet-6,dotnet-8,nasm,ffmpeg
           MAX_CONCURRENT_JOBS: "4"
           RUNNER_LIFETIME_SECONDS: "20400"

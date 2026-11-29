@@ -119,7 +119,13 @@ def worker_register(body: WorkerRegisterRequest):
     err = _check_push_url(url)
     if err:
         raise HTTPException(status_code=422, detail=err)
-    public, old_url = store.register_worker(body.worker_id, url, body.environment.model_dump())
+    urls = [u.strip() for u in (body.urls or []) if u and u.strip()]
+    for i, u in enumerate(urls):
+        err = _check_push_url(u)
+        if err:
+            raise HTTPException(status_code=422, detail=f"urls[{i}]: {err}")
+    public, old_url = store.register_worker(body.worker_id, url,
+                                            body.environment.model_dump(), urls=urls or None)
     if old_url:
         # tell the superseded generation to drain now instead of at its lifetime end
         threading.Thread(target=push_shutdown, args=(old_url, RUNNER_API_KEY),

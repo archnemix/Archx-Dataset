@@ -2,7 +2,9 @@ name: runner-macos
 
 # Archx v4 verification runner — macOS. NO HF_TOKEN by design.
 # 10x minute multiplier: keep macOS cells OS-specific.
-# Pull mode (default): no inbound tunnel at all — the worker polls {RELAY_URL}/worker/next.
+# Hybrid mode (default): 2 cloudflared quick tunnels (push primary, relay fails over)
+# + a gentle 60s pull backstop. macOS keeps the smaller tunnel count (10x minutes);
+# the backstop covers both tunnels dying. See runner_linux.yml header.
 #
 # Triggers on manual dispatch, or automatically when control/roundtrip/trigger.txt
 # changes (edit + push it) — used for the live round-trip test. The worker log is
@@ -40,6 +42,14 @@ jobs:
           cat "control/roundtrip/results/preflight-runner-${GITHUB_RUN_ID}.log"
           exit $rc
 
+      - name: Install cloudflared (pinned 2026.11.2, arm64)
+        run: |
+          curl -fsSL -o /tmp/cloudflared-darwin-arm64.tgz https://github.com/cloudflare/cloudflared/releases/download/2026.11.2/cloudflared-darwin-arm64.tgz
+          echo "f6d58eeec91ad1ec5fd1f7e4a587303772929b2625be5d24068033851c36ff55  /tmp/cloudflared-darwin-arm64.tgz" | shasum -a 256 -c -
+          tar -xzf /tmp/cloudflared-darwin-arm64.tgz -C /tmp
+          sudo install -m 0755 /tmp/cloudflared /usr/local/bin/cloudflared
+          cloudflared --version
+
       - name: Install audio/asm tooling
         run: brew install ffmpeg nasm || true
 
@@ -63,7 +73,7 @@ jobs:
           done
           sudo chmod -R a+rwX /opt/venvs
 
-      - name: Run worker (pull — polls the relay, no inbound tunnel)
+      - name: Run worker (hybrid — 2 tunnels, push primary + gentle pull backstop)
         shell: bash {0}
         env:
           RELAY_URL: ${{ vars.RELAY_URL || secrets.RELAY_URL }}
@@ -71,6 +81,10 @@ jobs:
           RUNNER_ID: "5"
           RUNNER_OS: macos
           RUNNER_OS_VERSION: macos-latest
+          RUNNER_MODE: hybrid
+          RUNNER_TUNNELS: "2"
+          RUNNER_POLL_SECONDS: "60"
+
           RUNTIME_TAGS: python-3.11,python-3.12,python-3.13,node-22,rust-stable,nasm,ffmpeg
           MAX_CONCURRENT_JOBS: "2"
           RUNNER_LIFETIME_SECONDS: "20400"

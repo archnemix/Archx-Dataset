@@ -48,7 +48,8 @@ class BatchSubmission(BaseModel):
 
 class WorkerRegisterRequest(BaseModel):
     worker_id: int
-    url: str                                # synthetic instance identity: runner://<os>/<uuid>
+    url: str                                # primary url: runner://<os>/<uuid> or pull:// token
+    urls: Optional[List[str]] = None        # optional tunnel redundancy: tried in order
     environment: "Environment"
 
 class Environment(BaseModel):

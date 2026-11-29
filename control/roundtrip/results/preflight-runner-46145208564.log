@@ -1,5 +1,5 @@
-[preflight 12:33:03] RELAY_URL=https://api-relay-api-relay.hf.space
+[preflight 12:33:03] RELAY_URL=https://<redacted>.hf.space
 WARN — RELAY_URL has no path; the relay mounts its API under /dataset_verification
-https://api-relay-api-relay.hf.space/desktop/status -> HTTP 404: b'{"detail":"Not Found"}'
+https://<redacted>.hf.space/desktop/status -> HTTP 404: b'{"detail":"Not Found"}'
 FAIL — route not found. RELAY_URL is missing the mount prefix;
 expected something like https://<space>.hf.space/dataset_verification
