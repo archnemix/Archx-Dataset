@@ -153,7 +153,9 @@ def worker_next(body: dict):
 @router.post("/worker/result", dependencies=[Depends(worker_auth)])
 def worker_result(body: ResultObject, worker_id: int = Query(...), url: str = Query(...)):
     try:
-        store.report_result(worker_id, url, body)
+        out = store.report_result(worker_id, url, body)
+        if out and out.get("already_recorded"):
+            return {"status": "already_recorded", "job_id": body.job_id}
         return {"status": "recorded", "job_id": body.job_id}
     except KeyError:
         raise HTTPException(status_code=404, detail="cell not found")

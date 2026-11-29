@@ -17,6 +17,9 @@ Covers:
   9. hybrid mode: tunnel push + gentle puller backstop in one worker — batch completes
  10. multi-tunnel failover: relay registered urls=[dead, black-hole]; push lands on the
      second tunnel; /worker/result accepted from any registered url
+ 11. duplicate /job delivery to the intake is executed exactly once (5s-sleep cell)
+ 12. duplicate /worker/result on a completed cell -> 200 already_recorded; batch counts once
+ 13. duplicate /worker/artifact (same job+path+sha256) -> same artifact_id, no second .bin
 """
 import hashlib
 import json
@@ -29,6 +32,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -42,6 +46,8 @@ BH_CRASH_PORT = 8810
 BH_SUPER_PORT = 8811
 BH_FAIL_PORT = 8813
 HYBRID_PORT = 8814
+DUPE_PORT = 8815
+BH_DUPE2_PORT = 8816
 ENV = dict(os.environ, PERSIST_DIR=PERSIST_DIR,
            RUNNER_API_KEY="runner-key", AGENT_API_KEY="agent-key",
            PUSH_URL_HOST_SUFFIX="*", RETENTION_SECONDS="10800")
@@ -371,6 +377,103 @@ def main():
         assert fin3["status"] == "complete"
         bh_fail.stop()
         ok.append("multi-tunnel failover: push over 2nd tunnel; result accepted from 2nd url")
+
+        # ---- duplicate /job delivery executes exactly once ----
+        counter_file = Path("/tmp/relay_v4_dupe_counter.txt")
+        counter_file.unlink(missing_ok=True)
+        dupe_worker = start_worker("dupe1", 51, "linux", DUPE_PORT, tags="python-3.12")
+        dupe_body = {
+            "job_id": "job_dupe1#linux/python-3.12",
+            "platform": "linux", "runtime": "python-3.12",
+            "files": {"main.py":
+                      "import time, pathlib\n"
+                      "time.sleep(5)\n"
+                      "p = pathlib.Path('/tmp/relay_v4_dupe_counter.txt')\n"
+                      "p.write_text((p.read_text() if p.exists() else '') + 'x\\n')\n"},
+            "steps": [{"name": "run", "entry_point": "python main.py", "timeout": 60}]}
+        try:
+            time.sleep(2.0)   # let the dev worker register and open its intake
+            statuses = []
+            duplicates = []
+            for _ in range(2):
+                data = json.dumps(dupe_body).encode()
+                r = urllib.request.Request(f"http://127.0.0.1:{DUPE_PORT}/job", data=data,
+                                           method="POST")
+                r.add_header("Authorization", "Bearer runner-key")
+                r.add_header("Content-Type", "application/json")
+                with urllib.request.urlopen(r, timeout=10) as resp:
+                    body = json.loads(resp.read())
+                    statuses.append(resp.status)
+                    duplicates.append(bool(body.get("duplicate")))
+            assert statuses == [202, 202], statuses
+            assert duplicates == [False, True],       f"expected second delivery flagged duplicate, got {duplicates}"
+            time.sleep(8.0)                           # cell sleeps 5s, then writes the counter
+            assert counter_file.exists()
+            assert counter_file.read_text() == "x\n", (
+                f"cell executed more than once: {counter_file.read_text()!r}")
+            ok.append("duplicate /job delivery: executed exactly once")
+        finally:
+            dupe_worker.terminate()
+            try:
+                dupe_worker.wait(timeout=15)
+            except Exception:
+                dupe_worker.kill()
+            counter_file.unlink(missing_ok=True)
+
+        # ---- duplicate /worker/result on a completed cell -> already_recorded ----
+        # the leg-10 failover worker (id 41) is long dead but still registered with a
+        # lower worker_id than our new claimant and would shadow every push until it
+        # burns max_push_failures — retire it first, as a superseded generation would
+        req("POST", "/worker/done",
+            {"worker_id": 41, "url": "http://127.0.0.1:9"}, key="runner-key")
+        req("POST", "/desktop/batch",
+            {"batch_id": "batch_v4_dupe2",
+             "jobs": [{"job_id": "job_dupe2", "platform": "linux", "runtime": "python-3.12",
+                       "files": {"main.py": "print('dupe2-ok')\n"},
+                       "entry_point": "python main.py", "timeout": 60}]})
+        bh_dupe2 = BlackHole(BH_DUPE2_PORT)
+        req("POST", "/worker/register",
+            {"worker_id": 52, "url": "http://127.0.0.1:9",
+             "urls": ["http://127.0.0.1:9", f"http://127.0.0.1:{BH_DUPE2_PORT}"],
+             "environment": {"platform": "linux", "os_version": "ubuntu",
+                             "runtimes": ["python-3.12"], "max_concurrent_jobs": 1}},
+            key="runner-key")
+        wait_for(lambda: "/job" in bh_dupe2.records, 30,
+                 "dupe2 cell pushed via failover", interval=1.0)
+        cell_id2 = req("GET", "/desktop/batch/batch_v4_dupe2")["results"][0]["job_id"]
+        result_body = {"job_id": cell_id2, "exit_code": 0, "timed_out": False,
+                       "category": "success",
+                       "steps": [{"name": "run", "stdout": "dupe2-ok", "stderr": "",
+                                  "exit_code": 0, "timed_out": False}],
+                       "filesystem_state": None, "artifacts": []}
+        first = req("POST", "/worker/result", result_body, key="runner-key",
+                    query=f"worker_id=52&url=http://127.0.0.1:{BH_DUPE2_PORT}")
+        second = req("POST", "/worker/result", result_body, key="runner-key",
+                     query=f"worker_id=52&url=http://127.0.0.1:{BH_DUPE2_PORT}")
+        assert first["status"] == "recorded", first
+        assert second["status"] == "already_recorded", second
+        b2 = req("GET", "/desktop/batch/batch_v4_dupe2")
+        assert b2["completed_job_count"] == 1 and b2["job_count"] == 1
+        # ---- duplicate /worker/artifact -> same artifact_id ----
+        art_payload = b"dupe-artifact-bytes-\x00\x01\x02"
+        from urllib.parse import urlencode
+        def put_artifact():
+            q = urlencode({"job_id": cell_id2, "batch_id": "batch_v4_dupe2",
+                           "path": "outputs/dupe.bin", "kind": "file"})
+            r = urllib.request.Request(f"{BASE}/worker/artifact?{q}",
+                                       data=art_payload, method="POST")
+            r.add_header("Authorization", "Bearer runner-key")
+            with urllib.request.urlopen(r, timeout=15) as resp:
+                return json.loads(resp.read())
+        a1 = put_artifact()
+        a2 = put_artifact()
+        assert a1["artifact_id"] == a2["artifact_id"], (a1["artifact_id"], a2["artifact_id"])
+        ok.append("duplicate /worker/artifact -> same artifact_id, no second .bin")
+
+        fin4 = req("GET", "/desktop/batch/batch_v4_dupe2", query="consume=true")
+        assert fin4["status"] == "complete"
+        bh_dupe2.stop()
+        ok.append("duplicate /worker/result -> already_recorded; batch counted once")
 
         fin2 = req("GET", "/desktop/batch/batch_v4_crash", query="consume=true")
         assert fin2["status"] == "complete"

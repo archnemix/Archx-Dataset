@@ -310,6 +310,13 @@ def handle_cell(job):
 
 _job_queue: "queue.Queue[dict]" = queue.Queue()
 
+# At-least-once delivery ⇒ duplicates WILL arrive (relay failover after an
+# accept-but-lost-response; requeue of a claim that expired mid-run).
+# Dedup scope is IN-FLIGHT only (enqueued or executing), never a permanent
+# tombstone — a cell requeued after this worker lost it MUST be re-executed.
+_inflight_job_ids: set = set()
+_inflight_lock = threading.Lock()
+
 class IntakeHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -350,8 +357,16 @@ class IntakeHandler(BaseHTTPRequestHandler):
                 job = json.loads(raw)
             except Exception:
                 return self._send_json(422, {"detail": "invalid JSON"})
+            jid = job.get("job_id")
+            if jid:
+                with _inflight_lock:
+                    if jid in _inflight_job_ids:
+                        log(f"duplicate delivery of in-flight cell {jid} — not enqueued again")
+                        return self._send_json(202, {"accepted": True, "job_id": jid,
+                                                     "duplicate": True})
+                    _inflight_job_ids.add(jid)
             _job_queue.put(job)
-            return self._send_json(202, {"accepted": True, "job_id": job.get("job_id")})
+            return self._send_json(202, {"accepted": True, "job_id": jid})
         if path == "/shutdown":
             _draining.set()
             return self._send_json(200, {"draining": True})
@@ -411,9 +426,17 @@ def puller(deadline):
                          timeout=10)
             errors = 0
             cells = resp.get("cells", [])
+            enqueued = 0
             for cell in cells:
+                jid = cell.get("job_id")
+                if jid:
+                    with _inflight_lock:
+                        if jid in _inflight_job_ids:
+                            continue
+                        _inflight_job_ids.add(jid)
                 _job_queue.put(cell)
-            if cells:
+                enqueued += 1
+            if enqueued:
                 _note_activity()
         except urllib.error.HTTPError as e:
             if e.code == 409:
@@ -441,7 +464,13 @@ def consumer(deadline: float):
             if time.time() > deadline + DRAIN_GRACE_SECONDS:
                 return
             continue
-        handle_cell(job)
+        try:
+            handle_cell(job)
+        finally:
+            jid = (job or {}).get("job_id")
+            if jid:
+                with _inflight_lock:
+                    _inflight_job_ids.discard(jid)
 
 def main():
     global RUNNER_URL

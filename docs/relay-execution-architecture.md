@@ -211,3 +211,37 @@ from the 2nd URL), plus all previous legs.
 tunnel redundancy does not cure it — the live round-trip run is the arbiter.
 Alternatives (other tunnel providers, or pull-only as an approved fallback) need
 explicit user sign-off.
+
+## 10. Idempotency & duplicate delivery (added 2026-11-29)
+
+Delivery is **at-least-once** by design (relay failover after an accept-but-lost-
+response; claim-timeout requeue while the original worker is still running). The
+system guarantees each cell is **recorded** exactly once and **executed** at
+most once per delivery — never three half-done outputs:
+
+- **Runner intake** dedups `job_id` for the IN-FLIGHT window only (atomic
+  check-and-add when the job is accepted; marker released when the cell
+  finishes). A duplicate delivered while the first copy is queued/executing is
+  answered 202 `{duplicate: true}` and NOT enqueued — independent of which
+  tunnel/port it arrived on (all intake ports share the process-local set).
+  No permanent tombstones: a cell legitimately requeued later is re-executed.
+- **Relay `report_result`**: if the cell is already `complete`, the report is
+  answered 200 `{"status": "already_recorded"}` and NOTHING is re-counted —
+  `totals["completed"]`, batch `completed_job_count`, and the batch-finalize
+  check all settle exactly once. (Previously the late report got a 409, which
+  was safe but noisy; totals were already correct.)
+- **Claim-timeout requeue while original still runs**: first report wins; the
+  loser gets 409 (cell re-claimed) or 200 already-recorded (cell completed).
+  Its artifacts, if uploaded pre-report, are content-deduped (next bullet) and
+  otherwise expire via the 3h retention sweep.
+- **Artifacts**: `store_artifact` dedups on (job_id, path, sha256) — an
+  identical re-upload for the same cell+path returns the SAME `artifact_id`
+  and stores no second `.bin`. Different content or different job ⇒ stored
+  separately (provenance kept).
+- **`_complete_cell_locked`** carries a defensive `status == "complete"` guard
+  so no future code path can double-count totals or batch completion.
+- **Not deduped, deliberately**: batch submission (agents resubmitting after a
+  Space rebuild create the batch they asked for; cells are content-addressed
+  nowhere, but batch_id is caller-chosen and unique per attempt) and execution
+  of a cell that was genuinely requeued after losing its worker (must re-run —
+  discarding it would deadlock the batch).

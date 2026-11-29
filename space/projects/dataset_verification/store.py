@@ -499,6 +499,12 @@ class Store:
             meta = self.jobs.get(result.job_id)
             if meta is None:
                 raise KeyError("cell not found")
+            if meta.status == "complete":
+                # duplicate delivery ⇒ duplicate report; the first result already
+                # recorded and counted — swallow quietly, do not double-count
+                self._event("result_duplicate_ignored", job_id=meta.job_id,
+                            worker_id=worker_id)
+                return {"already_recorded": True}
             w = self.workers.get(worker_id)
             known = set(self._worker_urls(w)) if w else set()
             if meta.claimed_by != worker_id or (url not in known and url != meta.claimed_worker_url):
@@ -506,10 +512,16 @@ class Store:
             self._complete_cell_locked(meta, result.model_dump())
             self.push_failures[worker_id] = 0
             w = self.workers.get(worker_id)
-            if w and w["url"] == url:
+            if w and url in self._worker_urls(w):
                 w["last_seen_at"] = now()
+            return {"already_recorded": False}
 
     def _complete_cell_locked(self, meta: JobMeta, result: dict):
+        if meta.status == "complete":
+            # defensive: unreachable via report_result's pre-check, but blocks
+            # any future path from double-counting totals/batch completion
+            self._event("cell_complete_duplicate_ignored", job_id=meta.job_id)
+            return
         self._save_json(f"results/{meta.job_id}.json", result)
         meta.status = "complete"
         meta.completed_at = now()
@@ -672,6 +684,16 @@ class Store:
     def store_artifact(self, batch_hint: Optional[str], job_hint: Optional[str],
                        rel_path: str, kind: Optional[str], content_type: Optional[str],
                        data: bytes) -> dict:
+        sha = hashlib.sha256(data).hexdigest()
+        job = job_hint or "unknown"
+        adir = self._p("artifacts")
+        for meta_path in adir.glob("*.json"):
+            m = self._load_json(f"artifacts/{meta_path.name}")
+            if (m and m.get("job_id") == job and m.get("path") == rel_path
+                    and m.get("sha256") == sha):
+                self._event("artifact_deduped", artifact_id=m["artifact_id"],
+                            job_id=job, size=m.get("size"))
+                return m   # identical bytes already stored for this cell+path
         ext = Path(rel_path).suffix.lower()
         meta = ArtifactMeta(
             artifact_id=artifact_id(), batch_id=batch_hint or "unknown", job_id=job_hint or "unknown",
