@@ -2,9 +2,8 @@ name: runner-macos
 
 # Archx v4 verification runner — macOS. NO HF_TOKEN by design.
 # 10x minute multiplier: keep macOS cells OS-specific.
-# Hybrid mode (default): 2 cloudflared quick tunnels, one intake port each (8788-8789)
-# + a gentle 60s pull backstop. macOS keeps the smaller tunnel count (10x minutes);
-# the backstop covers both tunnels dying. See runner_linux.yml header.
+# Hybrid mode (default): 3 cloudflared quick tunnels, one intake port each (8788-8790)
+# + a gentle 60s pull backstop. See runner_linux.yml header.
 #
 # Triggers on manual dispatch, or automatically when control/roundtrip/trigger.txt
 # changes (edit + push it) — used for the live round-trip test. The worker log is
@@ -73,7 +72,7 @@ jobs:
           done
           sudo chmod -R a+rwX /opt/venvs
 
-      - name: Run worker (hybrid — 2 tunnels, push primary + gentle pull backstop)
+      - name: Run worker (hybrid — 3 tunnels, push primary + gentle pull backstop)
         shell: bash {0}
         env:
           RELAY_URL: ${{ vars.RELAY_URL || secrets.RELAY_URL }}
@@ -82,7 +81,7 @@ jobs:
           RUNNER_OS: macos
           RUNNER_OS_VERSION: macos-latest
           RUNNER_MODE: hybrid
-          RUNNER_TUNNELS: "2"
+          RUNNER_TUNNELS: "3"
           RUNNER_POLL_SECONDS: "60"
 
           RUNTIME_TAGS: python-3.11,python-3.12,python-3.13,node-22,rust-stable,nasm,ffmpeg
