@@ -1,0 +1,1 @@
+detailed-test v1 — bump this file (any change) to auto-trigger the detailed-test workflow

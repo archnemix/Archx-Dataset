@@ -16,10 +16,12 @@ Runner endpoints (RUNNER_API_KEY):
   POST   /worker/done                        declare draining; releases claims
   GET    /health                             unauthenticated liveness
 
-Delivery is PUSH: after a runner registers (or a batch is submitted), the store
+Delivery is PUSH-primary: after a runner registers (or a batch is submitted), the store
 atomically claims matchable queued cells and POSTs them to the runner's own intake
-URL (a Cloudflare quick tunnel the runner opened outbound). There is NO poll/stream
-endpoint — runners never call in to ask for work.
+URL (a Cloudflare quick tunnel the runner opened outbound). Pull mode
+(`RUNNER_MODE=pull`) and hybrid mode (`hybrid` — push primary + gentle pull
+backstop) are also supported; pull workers claim via POST /worker/next
+(the hybrid router documents both). See docs/relay-execution-architecture.md.
 """
 import os
 import secrets
