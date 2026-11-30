@@ -171,7 +171,8 @@ while time.time() < deadline:
             sys.exit(1)
         log("smoke verdict: PASS")
         sys.exit(0)
-    log(f"pending — remaining={d.get('remaining')} job_count={d.get('job_count')}")
+    log(f"pending — remaining={d.get('remaining')} job_count={d.get('job_count')} "
+        f"cell_status={(d.get('results') or [{}])[0].get('status')}")
     time.sleep(10)
 
 log(f"FAIL — timed out waiting for {batch_id}")
