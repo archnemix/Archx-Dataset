@@ -1,3 +1,3 @@
 [runner 5 macOS] intake listening on 127.0.0.1:8788
-[runner 5 macOS] cloudflare quick tunnel established: https://optical-xhtml-said-vocational.trycloudflare.com
+[runner 5 macOS] cloudflare quick tunnel established: https://<tunnel>.trycloudflare.com
 relay registration failed: HTTPError: HTTP Error 404: Not Found
