@@ -77,7 +77,11 @@ def _safe_worker(w):
     return {"worker_id": w.get("worker_id"), "status": _status_of(w),
             "platform": _platform_of(w), "os_version": env.get("os_version"),
             "runtimes": env.get("runtimes"),
-            "registered_at": w.get("registered_at"), "last_seen_at": w.get("last_seen_at")}
+            "registered_at": w.get("registered_at"), "last_seen_at": w.get("last_seen_at"),
+            "last_heartbeat_at": w.get("last_heartbeat_at"),
+            "last_heartbeat_ok_at": w.get("last_heartbeat_ok_at"),
+            "last_heartbeat_ok": w.get("last_heartbeat_ok"),
+            "heartbeat_failures": w.get("heartbeat_failures", 0)}
 
 log(f"waiting up to {WORKER_WAIT}s for an online {WORKER_PLATFORM} worker…")
 deadline = time.time() + WORKER_WAIT
