@@ -3,3 +3,4 @@ detailed-test v3 1796057471 — security scrub + smoke heartbeat print
 detailed-test v4 1796058747 — runner idle-clock fix; re-fire round-trip
 detailed-test v5 1796059202 — unique smoke job_id; re-fire round-trip
 detailed-test v6 1796059897 — cell_status diagnostics; re-fire round-trip
+detailed-test v7 1796061967 — after Space restart; re-fire round-trip
