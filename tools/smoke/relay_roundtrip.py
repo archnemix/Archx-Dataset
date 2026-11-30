@@ -55,7 +55,12 @@ def req(method, path, body=None):
         hint = ""
         if e.code == 404 and urllib.parse.urlparse(base).path in ("", "/"):
             hint = " — RELAY_URL is missing the mount prefix (expected something like https://<space>.hf.space/dataset_verification)"
-        log(f"HTTP {e.code} on {method} {path}{hint}")
+        detail = ""
+        try:
+            detail = " body=" + e.read().decode(errors="replace")[:300]
+        except Exception:
+            pass
+        log(f"HTTP {e.code} on {method} {path}{hint}{detail}")
         raise SystemExit(1)
     except urllib.error.URLError:
         log(f"NETWORK error on {method} {path}")
@@ -107,8 +112,9 @@ if worker is None:
     sys.exit(1)
 
 # ---- 2) submit the custom example ----
+ts = int(time.time())
 job = {
-    "job_id": "smoke_macos_custom",
+    "job_id": f"smoke_macos_custom_{ts}",
     "platform": WORKER_PLATFORM,
     "runtime": "python-3.12",
     "files": {"main.py": (
@@ -122,7 +128,7 @@ job = {
     "entry_point": "python main.py",
     "timeout": 300,
 }
-batch_id = f"batch_smoke_{int(time.time())}"
+batch_id = f"batch_smoke_{ts}"
 code, payload = req("POST", "/desktop/batch", {"batch_id": batch_id, "jobs": [job]})
 log(f"submit: {code} {payload.decode()[:300]}")
 if code != 200:
