@@ -1,0 +1,166 @@
+[smoke 16:51:20] RELAY_URL set: yes; mount prefix present: yes
+[smoke 16:51:20] waiting up to 900s for an online macos worker…
+[smoke 16:51:21] workers online=1 macos=0
+[smoke 16:51:21] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:51:31] workers online=1 macos=0
+[smoke 16:51:31] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:51:41] workers online=1 macos=0
+[smoke 16:51:41] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:51:51] workers online=1 macos=0
+[smoke 16:51:51] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:52:02] workers online=1 macos=0
+[smoke 16:52:02] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:52:12] workers online=1 macos=0
+[smoke 16:52:12] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:52:22] workers online=1 macos=0
+[smoke 16:52:22] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:52:32] workers online=1 macos=0
+[smoke 16:52:32] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:52:42] workers online=1 macos=0
+[smoke 16:52:42] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:52:53] workers online=1 macos=0
+[smoke 16:52:53] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:53:03] workers online=1 macos=0
+[smoke 16:53:03] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:53:13] workers online=1 macos=0
+[smoke 16:53:13] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:53:23] workers online=1 macos=0
+[smoke 16:53:23] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:53:34] workers online=1 macos=0
+[smoke 16:53:34] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:53:44] workers online=1 macos=0
+[smoke 16:53:44] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:53:54] workers online=1 macos=0
+[smoke 16:53:54] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:54:04] workers online=1 macos=0
+[smoke 16:54:04] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:54:14] workers online=1 macos=0
+[smoke 16:54:14] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:54:25] workers online=1 macos=0
+[smoke 16:54:25] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:54:35] workers online=1 macos=0
+[smoke 16:54:35] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:54:45] workers online=1 macos=0
+[smoke 16:54:45] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:54:55] workers online=1 macos=0
+[smoke 16:54:55] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:55:06] workers online=1 macos=0
+[smoke 16:55:06] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:55:16] workers online=1 macos=0
+[smoke 16:55:16] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:55:26] workers online=1 macos=0
+[smoke 16:55:26] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:55:36] workers online=1 macos=0
+[smoke 16:55:36] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:55:46] workers online=1 macos=0
+[smoke 16:55:46] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:55:57] workers online=1 macos=0
+[smoke 16:55:57] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:56:07] workers online=1 macos=0
+[smoke 16:56:07] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:56:17] workers online=1 macos=0
+[smoke 16:56:17] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:56:27] workers online=1 macos=0
+[smoke 16:56:27] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:56:38] workers online=1 macos=0
+[smoke 16:56:38] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:56:48] workers online=1 macos=0
+[smoke 16:56:48] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:56:58] workers online=1 macos=0
+[smoke 16:56:58] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:57:08] workers online=1 macos=0
+[smoke 16:57:08] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:57:18] workers online=1 macos=0
+[smoke 16:57:18] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:57:29] workers online=1 macos=0
+[smoke 16:57:29] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:57:39] workers online=1 macos=0
+[smoke 16:57:39] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:57:49] workers online=1 macos=0
+[smoke 16:57:49] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:57:59] workers online=1 macos=0
+[smoke 16:57:59] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:58:10] workers online=1 macos=0
+[smoke 16:58:10] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:58:20] workers online=1 macos=0
+[smoke 16:58:20] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:58:30] workers online=1 macos=0
+[smoke 16:58:30] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:58:40] workers online=1 macos=0
+[smoke 16:58:40] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:58:50] workers online=1 macos=0
+[smoke 16:58:50] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:59:01] workers online=1 macos=0
+[smoke 16:59:01] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:59:11] workers online=1 macos=0
+[smoke 16:59:11] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:59:21] workers online=1 macos=0
+[smoke 16:59:21] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:59:31] workers online=1 macos=0
+[smoke 16:59:31] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:59:42] workers online=1 macos=0
+[smoke 16:59:42] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 16:59:52] workers online=1 macos=0
+[smoke 16:59:52] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 17:00:02] workers online=1 macos=0
+[smoke 17:00:02] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 17:00:12] workers online=1 macos=0
+[smoke 17:00:12] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 17:00:22] workers online=1 macos=0
+[smoke 17:00:22] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 17:00:33] workers online=1 macos=0
+[smoke 17:00:33] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 17:00:43] workers online=1 macos=0
+[smoke 17:00:43] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 17:00:53] workers online=1 macos=0
+[smoke 17:00:53] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 17:01:03] workers online=1 macos=0
+[smoke 17:01:03] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 17:01:14] workers online=2 macos=1
+[smoke 17:01:14] worker structs: [{"worker_id": "5", "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-28T13:16:51Z", "last_seen_at": "1970-01-01T00:00:00Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}, {"worker_id": 5, "status": "idle", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-11-30T17:01:05Z", "last_seen_at": "2026-11-30T17:01:05Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 17:01:14] worker registered: id=5 status=idle platform=macos
+[smoke 17:01:14] submit: 200 {"batch_id":"batch_smoke_1796058074","status":"pending","submitted_at":"2026-11-30T17:01:14Z","completed_at":null,"job_count":1,"completed_job_count":0,"remaining":1,"results":[{"job_id":"smoke_macos_custom#macos/python-3.12","status":"queued","cell":"macos/python-3.12","platform":"macos","runtime":
+[smoke 17:01:14] batch submitted: batch_smoke_1796058074
+[smoke 17:01:14] pending — remaining=1 job_count=1
+[smoke 17:01:24] pending — remaining=1 job_count=1
+[smoke 17:01:35] pending — remaining=1 job_count=1
+[smoke 17:01:45] pending — remaining=1 job_count=1
+[smoke 17:01:55] pending — remaining=1 job_count=1
+[smoke 17:02:05] pending — remaining=1 job_count=1
+[smoke 17:02:15] pending — remaining=1 job_count=1
+[smoke 17:02:26] pending — remaining=1 job_count=1
+[smoke 17:02:36] pending — remaining=1 job_count=1
+[smoke 17:02:46] pending — remaining=1 job_count=1
+[smoke 17:02:56] pending — remaining=1 job_count=1
+[smoke 17:03:07] pending — remaining=1 job_count=1
+[smoke 17:03:17] pending — remaining=1 job_count=1
+[smoke 17:03:27] pending — remaining=1 job_count=1
+[smoke 17:03:37] pending — remaining=1 job_count=1
+[smoke 17:03:47] pending — remaining=1 job_count=1
+[smoke 17:03:58] pending — remaining=1 job_count=1
+[smoke 17:04:08] pending — remaining=1 job_count=1
+[smoke 17:04:18] pending — remaining=1 job_count=1
+[smoke 17:04:28] pending — remaining=1 job_count=1
+[smoke 17:04:39] pending — remaining=1 job_count=1
+[smoke 17:04:49] pending — remaining=1 job_count=1
+[smoke 17:04:59] pending — remaining=1 job_count=1
+[smoke 17:05:09] pending — remaining=1 job_count=1
+[smoke 17:05:19] pending — remaining=1 job_count=1
+[smoke 17:05:30] pending — remaining=1 job_count=1
+[smoke 17:05:40] pending — remaining=1 job_count=1
+[smoke 17:05:50] pending — remaining=1 job_count=1
+[smoke 17:06:00] pending — remaining=1 job_count=1
+[smoke 17:06:11] pending — remaining=1 job_count=1
+[smoke 17:06:21] pending — remaining=1 job_count=1
+[smoke 17:06:31] pending — remaining=1 job_count=1
+[smoke 17:06:41] pending — remaining=1 job_count=1
+[smoke 17:06:51] pending — remaining=1 job_count=1
+[smoke 17:07:02] pending — remaining=1 job_count=1
+[smoke 17:07:12] pending — remaining=1 job_count=1
+[smoke 17:07:22] pending — remaining=1 job_count=1
+[smoke 17:07:32] pending — remaining=1 job_count=1
+[smoke 17:07:43] pending — remaining=1 job_count=1
+[smoke 17:07:53] pending — remaining=1 job_count=1
+[smoke 17:08:03] pending — remaining=1 job_count=1
+[smoke 17:08:13] pending — remaining=1 job_count=1
+[smoke 17:08:23] FAIL — timed out waiting for batch_smoke_1796058074
