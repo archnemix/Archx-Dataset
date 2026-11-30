@@ -243,7 +243,14 @@ class Store:
         with self.lock:
             claimed = self._claim_for_push_locked(max_claims=4)
         if not claimed:
+            self._no_claim_streak = getattr(self, "_no_claim_streak", 0) + 1
+            if self._no_claim_streak == 1 or self._no_claim_streak % 30 == 0:
+                n_queued = sum(1 for j in self.jobs.values() if j.status == "queued")
+                if n_queued:
+                    logger.info("push tick: %d queued cell(s) but no claim formed (streak=%d)",
+                                n_queued, self._no_claim_streak)
             return
+        self._no_claim_streak = 0
         for job_id, worker_id, urls, payload in claimed:
             ok = False
             for u in urls:                       # tunnel failover: first 2xx wins
@@ -311,6 +318,10 @@ class Store:
             if (best is None or inflight < best_inflight
                     or (inflight == best_inflight and wid < best["worker_id"])):
                 best, best_inflight = w, inflight
+            else:
+                logger.info("push skip worker %s: platform=%s runtime=%s inflight=%d failed=%d done=%s",
+                            wid, env.get("platform"), meta.runtime, inflight,
+                            self.push_failures.get(wid, 0), w.get("reported_done"))
         return best
 
     def claim_next(self, worker_id: int, url: str, limit: int = 1):
@@ -320,8 +331,11 @@ class Store:
         with self.lock:
             w = self.workers.get(worker_id)
             if not w or w.get("url") != url:
+                logger.info("claim_next worker %s: url mismatch or unknown generation (url_registered=%s)",
+                            worker_id, bool(w and w.get("url")))
                 return None
             if w.get("reported_done"):
+                logger.info("claim_next worker %s: reported_done — returning []", worker_id)
                 return []
             self._expire_claims_locked()
             env = w.get("environment", {}) or {}
@@ -332,6 +346,8 @@ class Store:
             limit = max(0, min(int(limit), remaining))
             out = []
             if limit <= 0:
+                logger.info("claim_next worker %s: limit=0 (inflight=%d, max=%s)",
+                            worker_id, inflight, env.get("max_concurrent_jobs"))
                 return out
             t = now()
             candidates = [(m.submitted_at, jid, m) for jid, m in self.jobs.items()
@@ -359,9 +375,13 @@ class Store:
                 meta.claim_deadline = t + meta.timeout + self.claim_buffer
                 self._push_next.pop(jid, None)
                 out.append(payload)
+            logger.info("claim_next worker %s: claimed=%d (remaining=%d)", worker_id, len(out), remaining)
             if out:
                 self._flush_state_locked()
                 self._event("cells_claimed", count=len(out), mode="pull", worker_id=worker_id)
+            if not out:
+                logger.info("claim_next worker %s: 0 matchable queued cells (queued_total=%d)",
+                            worker_id, sum(1 for m in self.jobs.values() if m.status == "queued"))
             return out
 
     def _settle_push(self, job_id: str, worker_id: int, url: str, ok: bool):
