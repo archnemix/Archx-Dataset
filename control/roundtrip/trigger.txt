@@ -1,1 +1,2 @@
 roundtrip trigger v5 — 2026-11-28T13:35Z (tolerant worker matching + raw struct dump for diagnosis; auto-trigger re-run)
+detailed-test v3 1796057471 — security scrub + smoke heartbeat print
