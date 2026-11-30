@@ -414,6 +414,15 @@ def _note_activity():
     with _activity_lock:
         _last_activity = time.time()
 
+def _reset_idle_clock():
+    """Idle clock starts at registration, not at import. Tunnel setup can take
+    minutes (failed tunnels, retries); that is setup time, not 'no work
+    received' — otherwise the runner exits seconds after registering, before
+    the agent can submit anything."""
+    global _last_activity
+    with _activity_lock:
+        _last_activity = time.time()
+
 def puller(deadline):
     """Pull mode: poll the relay for cells (no inbound tunnel at all)."""
     errors = 0
@@ -568,6 +577,10 @@ def main():
             except Exception:
                 pass
         sys.exit(f"relay registration failed: {e.__class__.__name__}: {e}")
+
+    # idle clock starts at registration — a slow tunnel setup must not count
+    # as "no work received" (see _reset_idle_clock)
+    _reset_idle_clock()
 
     consumers = [threading.Thread(target=consumer, args=(deadline,),
                                   name=f"cell-{i}", daemon=True)
