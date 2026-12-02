@@ -163,3 +163,5 @@ jobs:
           ruby --version
           php --version | head -1
           if [ "$RUNNER_OS" != "Windows" ]; then command -v gcc-14 >/dev/null && gcc-14 --version | head -1 || echo "gcc-14 not on PATH here (linux: apt gcc-14; macos: brew gcc@14)"; fi
+
+# Re-trigger: macOS leg was queue-cancelled by GitHub (no runner assigned).
