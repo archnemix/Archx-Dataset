@@ -17,16 +17,15 @@ on:
 permissions:
   contents: write
 
-concurrency:
-  group: relay-smoke-${{ matrix.platform }}
-  cancel-in-progress: false
-
 jobs:
   smoke:
     strategy:
       fail-fast: false
       matrix:
         platform: [linux, windows, macos]
+    concurrency:
+      group: relay-smoke-${{ matrix.platform }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
