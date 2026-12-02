@@ -24,7 +24,7 @@ jobs:
 
       - name: Ping Space health endpoints
         env:
-          RELAY_URL: ${{ vars.RELAY_URL }}
+          RELAY_URL: ${{ vars.RELAY_URL || secrets.RELAY_URL }}
         run: |
           ROOT="${RELAY_URL%/dataset_verification}"
           # print only HTTP status codes — never the URL (it is a configured value)

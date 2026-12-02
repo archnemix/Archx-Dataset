@@ -1,23 +1,29 @@
 # Archx pilot: deterministic corpus -> live relay round-trip (linux+windows+macos)
 # -> private HF bucket -> content-free receipt committed back.
 #
-# MANUAL ONLY (workflow_dispatch). Never runs on push. One run costs:
-#   - 1 short ubuntu job (this workflow)
-#   - 1 worker generation each on runner-linux / runner-windows / runner-macos
-#     (dispatched by this workflow; macos is 10x minutes and may queue)
-# The corpus is generated at runtime from templates (tools/pilot/generate_corpus.py)
-# and is never committed; only a scrubbed, content-free receipt lands in Git.
+# Trigger: workflow_dispatch (Actions UI / gh CLI) OR any push touching
+# control/pilot-generate.txt (commit-as-trigger — bump that file to run).
+# One run costs: 1 ubuntu job (this) + 1 worker generation per runner OS
+# (dispatched by this workflow; macos is 10x minutes and capacity-bound).
+# Total concurrent runners: 4 of the 5-runner budget.
+# Outputs land IN THE REPO (control/pilot/results/*.log + receipts/<run_id>.json),
+# not in artifacts, because CI logs are not externally readable in this setup.
+# The committed log is content-free by construction (download hashes/counts/exit
+# codes only — the corpus itself is generated at runtime and stays in staging/).
 #
-# Requires (repo settings): variable RELAY_URL, variable ARCHNEMIX_BUCKET,
-# secrets AGENT_API_KEY, HF_TOKEN, and the Space already trusting refs/heads/main.
+# Requires: secrets AGENT_API_KEY, HF_TOKEN, RELAY_URL, ARCHNEMIX_BUCKET
+#           (or same-named variables; workflows fall back vars -> secrets)
 
 name: pilot-generate
 
 on:
   workflow_dispatch: {}
+  push:
+    paths:
+      - "control/pilot-generate.txt"
 
 permissions:
-  contents: write   # commit the content-free receipt back
+  contents: write   # commit results + content-free receipt back
   actions: write    # dispatch runner_{linux,windows,macos}.yml from this workflow
 
 concurrency:
@@ -27,7 +33,9 @@ concurrency:
 jobs:
   pilot:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
+    env:
+      RUN_ID: pilot-${{ github.run_id }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -43,41 +51,59 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           pip install --no-cache-dir "huggingface_hub>=1.5"
 
-      - name: Generate corpus (deterministic; nothing committed)
-        env:
-          RUN_ID: pilot-${{ github.run_id }}
+      - name: Generate corpus + local selftest
         run: |
-          set -e
-          echo "RUN_ID=$RUN_ID" >> "$GITHUB_ENV"
-          python tools/pilot/generate_corpus.py --run-id "$RUN_ID" --n 5 --selftest \
-            --out "staging/code.generation_scratch/$RUN_ID"
+          set -e -o pipefail
+          mkdir -p control/pilot/results
+          {
+            echo "RUN_ID=$RUN_ID"
+            python tools/pilot/generate_corpus.py --run-id "$RUN_ID" --n 5 --selftest \
+              --out "staging/code.generation_scratch/$RUN_ID"
+          } 2>&1 | tee "control/pilot/results/${RUN_ID}-generate.log"
+
+      - name: Preflight — relay reachable (fail fast, no runner minutes wasted)
+        env:
+          RELAY_URL: ${{ vars.RELAY_URL || secrets.RELAY_URL }}
+        run: |
+          mkdir -p control/pilot/results
+          python tools/smoke/preflight.py 2>&1 | tee "control/pilot/results/${RUN_ID}-preflight.log"
 
       - name: Relay round-trip + bucket mirror
         env:
-          RELAY_URL: ${{ vars.RELAY_URL }}
+          RELAY_URL: ${{ vars.RELAY_URL || secrets.RELAY_URL }}
           AGENT_API_KEY: ${{ secrets.AGENT_API_KEY }}
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          ARCHNEMIX_BUCKET: ${{ vars.ARCHNEMIX_BUCKET }}
+          ARCHNEMIX_BUCKET: ${{ vars.ARCHNEMIX_BUCKET || secrets.ARCHNEMIX_BUCKET }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          set -e
+          set -e -o pipefail
           python tools/pilot/run_pilot.py --run-id "$RUN_ID" \
             --staging "staging/code.generation_scratch/$RUN_ID" \
-            --dispatch-runners
+            --dispatch-runners --wait-workers 2700 \
+            2>&1 | tee "control/pilot/results/${RUN_ID}.log"
 
-      - name: Commit the content-free receipt
+      - name: Commit results + receipt (even on failure)
+        if: always()
         run: |
           set -e
           git config user.name  "archx-ci[bot]"
           git config user.email "archx-ci[bot]@users.noreply.github.com"
-          git add "receipts/${RUN_ID}.json"
-          python tools/sync/scrub.py "receipts/${RUN_ID}.json"
-          git diff --cached --quiet || git commit -m "receipt(pilot): ${RUN_ID}"
+          mkdir -p control/pilot/results receipts
+          for f in control/pilot/results/*.log; do
+            [ -f "$f" ] && python tools/sync/scrub.py "$f" || true
+          done
+          for f in receipts/"${RUN_ID}".json; do
+            [ -f "$f" ] && python tools/sync/scrub.py "$f" || true
+          done
+          git add control/pilot/results/
+          [ -f "receipts/${RUN_ID}.json" ] && git add "receipts/${RUN_ID}.json"
+          git diff --cached --quiet || git commit -m "pilot: results ${RUN_ID}"
           git push
 
       - name: Summary
         if: always()
         run: |
           echo "run_id=${RUN_ID}"
-          ls -la receipts/ | tail -5 || true
-          echo "staging content never enters Git."
+          ls -la control/pilot/results/ || true
+          ls -la receipts/ || true
+          echo "corpus never enters Git (staging/ is git-ignored)."

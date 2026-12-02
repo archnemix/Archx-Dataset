@@ -47,6 +47,9 @@ ci-logs/
 # round-trip smoke logs are CI-produced, scrubbed of secrets by tools/smoke/ (statuses,
 # hashes, relay host only) — allow them in history
 !control/roundtrip/results/*.log
+# pilot CI logs are CI-produced, content-free by construction (counts/hashes/exit
+# codes only; the corpus is generated at runtime and never logged) — allow them too
+!control/pilot/results/*.log
 
 # --- secrets & credentials ---
 .env
