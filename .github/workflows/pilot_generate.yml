@@ -61,6 +61,13 @@ jobs:
               --out "staging/code.generation_scratch/$RUN_ID"
           } 2>&1 | tee "control/pilot/results/${RUN_ID}-generate.log"
 
+      - name: Preflight — relay reachable (fail fast, no runner minutes wasted)
+        env:
+          RELAY_URL: ${{ vars.RELAY_URL || secrets.RELAY_URL }}
+        run: |
+          mkdir -p control/pilot/results
+          python tools/smoke/preflight.py 2>&1 | tee "control/pilot/results/${RUN_ID}-preflight.log"
+
       - name: Relay round-trip + bucket mirror
         env:
           RELAY_URL: ${{ vars.RELAY_URL || secrets.RELAY_URL }}

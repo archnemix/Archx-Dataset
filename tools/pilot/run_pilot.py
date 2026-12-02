@@ -72,6 +72,12 @@ def wait_for_workers(rc, timeout_s):
         if not missing:
             return True
         time.sleep(15)
+    log("TIMED OUT waiting for workers; last raw /desktop/status dump follows "
+        "(tunnel URLs are never returned by the relay):")
+    try:
+        print(json.dumps(rc.status(), indent=2)[:4000])
+    except RelayError as e:
+        print(f"final status dump failed: {e}")
     return False
 
 
