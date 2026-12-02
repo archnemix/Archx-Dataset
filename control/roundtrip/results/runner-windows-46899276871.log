@@ -1,0 +1,27 @@
+[runner 41 windows] cloudflare quick tunnel established: https://immune-holidays-dialogue-pichunter.trycloudflare.com
+[runner 41 windows] cloudflare quick tunnel established: https://troops-mind-meets-represents.trycloudflare.com
+[runner 41 windows] tunnel 3 on port 8790 did not come up (RuntimeError) � skipping
+[runner 41 windows] intake on 2 port(s) starting at 8788; opened 2 tunnel(s) � relay fails over across them
+[runner 41 windows] trace -> POST /worker/register :: 200 (0.44s) bytes=534
+[runner 41 windows] registered 2 tunnel(s); lifetime 20400s
+[runner 41 windows] pull backstop active � every 60s (gentle)
+[runner 41 windows] trace -> POST /worker/next :: 200 (0.21s) bytes=100
+[runner 41 windows] trace <- GET /health :: 200 (0.000s)
+[runner 41 windows] trace <- POST /job :: 202 accepted bytes=761 (0.000s)
+[runner 41 windows] trace -> POST /worker/artifact :: 200 (0.22s) bytes=22
+[runner 41 windows] trace -> POST /worker/result :: 200 (0.26s) bytes=622
+[runner 41 windows] cell smoke_windows_1796220878#windows/python-3.12 -> success in 1.5s (artifacts=1)
+[runner 41 windows] trace -> POST /worker/next :: 200 (0.22s) bytes=100
+[runner 41 windows] trace -> POST /worker/next :: 200 (0.23s) bytes=100
+[runner 41 windows] trace -> POST /worker/next :: 200 (0.22s) bytes=100
+[runner 41 windows] trace -> POST /worker/next :: 200 (0.27s) bytes=100
+[runner 41 windows] trace -> POST /worker/next :: 200 (0.23s) bytes=100
+[runner 41 windows] trace -> POST /worker/next :: 200 (0.24s) bytes=100
+[runner 41 windows] trace -> POST /worker/next :: 200 (0.23s) bytes=100
+[runner 41 windows] trace -> POST /worker/next :: 200 (0.23s) bytes=100
+[runner 41 windows] trace -> POST /worker/next :: 200 (0.23s) bytes=100
+[runner 41 windows] trace -> POST /worker/next :: 200 (0.22s) bytes=100
+[runner 41 windows] no work received for 600s � exiting to save runner minutes (rerun via workflow_dispatch or next cron)
+[runner 41 windows] lifetime/drain reached � finishing in-flight cells (grace 900s), not accepting new ones
+[runner 41 windows] trace -> POST /worker/done :: 200 (0.22s) bytes=88
+[runner 41 windows] reported done
