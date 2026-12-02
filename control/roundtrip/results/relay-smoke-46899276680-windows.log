@@ -1,0 +1,52 @@
+[smoke 14:09:13] RELAY_URL set: yes; mount prefix present: yes
+[smoke 14:09:13] waiting up to 900s for an online windows worker…
+[smoke 14:09:13] workers online=0 windows=0
+[smoke 14:09:24] workers online=0 windows=0
+[smoke 14:09:34] workers online=0 windows=0
+[smoke 14:09:44] workers online=0 windows=0
+[smoke 14:09:54] workers online=0 windows=0
+[smoke 14:10:04] workers online=0 windows=0
+[smoke 14:10:14] workers online=0 windows=0
+[smoke 14:10:24] workers online=0 windows=0
+[smoke 14:10:35] workers online=0 windows=0
+[smoke 14:10:45] workers online=0 windows=0
+[smoke 14:10:55] workers online=0 windows=0
+[smoke 14:11:05] workers online=0 windows=0
+[smoke 14:11:15] workers online=0 windows=0
+[smoke 14:11:25] workers online=0 windows=0
+[smoke 14:11:36] workers online=0 windows=0
+[smoke 14:11:46] workers online=0 windows=0
+[smoke 14:11:56] workers online=0 windows=0
+[smoke 14:12:06] workers online=0 windows=0
+[smoke 14:12:16] workers online=0 windows=0
+[smoke 14:12:26] workers online=0 windows=0
+[smoke 14:12:36] workers online=0 windows=0
+[smoke 14:12:47] workers online=0 windows=0
+[smoke 14:12:57] workers online=0 windows=0
+[smoke 14:13:07] workers online=0 windows=0
+[smoke 14:13:17] workers online=0 windows=0
+[smoke 14:13:27] workers online=0 windows=0
+[smoke 14:13:37] workers online=0 windows=0
+[smoke 14:13:47] workers online=0 windows=0
+[smoke 14:13:58] workers online=1 windows=0
+[smoke 14:13:58] worker structs: [{"worker_id": 1, "status": "idle", "platform": "linux", "os_version": "ubuntu-latest", "runtimes": ["python-3.10", "python-3.11", "python-3.12", "python-3.13", "python-3.14", "node-22", "java-21", "rust-stable", "gcc-14", "dotnet-6", "dotnet-8", "nasm", "ffmpeg", "go-1.23", "swift-6", "kotlin-2", "ruby-3.3", "php-8.3"], "registered_at": "2026-12-02T14:13:52Z", "last_seen_at": "2026-12-02T14:13:52Z", "last_heartbeat_at": "2026-12-02T14:13:54Z", "last_heartbeat_ok_at": null, "last_heartbeat_ok": false, "heartbeat_failures": 1}]
+[smoke 14:14:08] workers online=1 windows=0
+[smoke 14:14:08] worker structs: [{"worker_id": 1, "status": "idle", "platform": "linux", "os_version": "ubuntu-latest", "runtimes": ["python-3.10", "python-3.11", "python-3.12", "python-3.13", "python-3.14", "node-22", "java-21", "rust-stable", "gcc-14", "dotnet-6", "dotnet-8", "nasm", "ffmpeg", "go-1.23", "swift-6", "kotlin-2", "ruby-3.3", "php-8.3"], "registered_at": "2026-12-02T14:13:52Z", "last_seen_at": "2026-12-02T14:13:52Z", "last_heartbeat_at": "2026-12-02T14:13:54Z", "last_heartbeat_ok_at": null, "last_heartbeat_ok": false, "heartbeat_failures": 1}]
+[smoke 14:14:18] workers online=1 windows=0
+[smoke 14:14:18] worker structs: [{"worker_id": 1, "status": "idle", "platform": "linux", "os_version": "ubuntu-latest", "runtimes": ["python-3.10", "python-3.11", "python-3.12", "python-3.13", "python-3.14", "node-22", "java-21", "rust-stable", "gcc-14", "dotnet-6", "dotnet-8", "nasm", "ffmpeg", "go-1.23", "swift-6", "kotlin-2", "ruby-3.3", "php-8.3"], "registered_at": "2026-12-02T14:13:52Z", "last_seen_at": "2026-12-02T14:13:52Z", "last_heartbeat_at": "2026-12-02T14:13:54Z", "last_heartbeat_ok_at": null, "last_heartbeat_ok": false, "heartbeat_failures": 1}]
+[smoke 14:14:28] workers online=1 windows=0
+[smoke 14:14:28] worker structs: [{"worker_id": 1, "status": "unresponsive", "platform": "linux", "os_version": "ubuntu-latest", "runtimes": ["python-3.10", "python-3.11", "python-3.12", "python-3.13", "python-3.14", "node-22", "java-21", "rust-stable", "gcc-14", "dotnet-6", "dotnet-8", "nasm", "ffmpeg", "go-1.23", "swift-6", "kotlin-2", "ruby-3.3", "php-8.3"], "registered_at": "2026-12-02T14:13:52Z", "last_seen_at": "2026-12-02T14:13:52Z", "last_heartbeat_at": "2026-12-02T14:13:54Z", "last_heartbeat_ok_at": null, "last_heartbeat_ok": false, "heartbeat_failures": 1}]
+[smoke 14:14:38] workers online=2 windows=1
+[smoke 14:14:38] worker structs: [{"worker_id": 1, "status": "unresponsive", "platform": "linux", "os_version": "ubuntu-latest", "runtimes": ["python-3.10", "python-3.11", "python-3.12", "python-3.13", "python-3.14", "node-22", "java-21", "rust-stable", "gcc-14", "dotnet-6", "dotnet-8", "nasm", "ffmpeg", "go-1.23", "swift-6", "kotlin-2", "ruby-3.3", "php-8.3"], "registered_at": "2026-12-02T14:13:52Z", "last_seen_at": "2026-12-02T14:13:52Z", "last_heartbeat_at": "2026-12-02T14:13:54Z", "last_heartbeat_ok_at": null, "last_heartbeat_ok": false, "heartbeat_failures": 1}, {"worker_id": 41, "status": "idle", "platform": "windows", "os_version": "windows-latest", "runtimes": ["python-3.10", "python-3.11", "python-3.12", "python-3.13", "python-3.14", "node-22", "java-21", "dotnet-6", "dotnet-8", "rust-stable", "go-1.23", "kotlin-2", "ruby-3.3", "php-8.3"], "registered_at": "2026-12-02T14:14:34Z", "last_seen_at": "2026-12-02T14:14:34Z", "last_heartbeat_at": "2026-12-02T14:14:36Z", "last_heartbeat_ok_at": "2026-12-02T14:14:36Z", "last_heartbeat_ok": true, "heartbeat_failures": 0}]
+[smoke 14:14:38] worker registered: id=41 status=idle platform=windows
+[smoke 14:14:38] submit: 200 {"batch_id":"batch_smoke_1796220878","status":"pending","submitted_at":"2026-12-02T14:14:38Z","completed_at":null,"job_count":1,"completed_job_count":0,"remaining":1,"results":[{"job_id":"smoke_windows_1796220878#windows/python-3.12","status":"queued","cell":"windows/python-3.12","platform":"windows
+[smoke 14:14:38] batch submitted: batch_smoke_1796220878
+[smoke 14:14:38] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 14:14:49] cell: smoke_windows_1796220878#windows/python-3.12
+[smoke 14:14:49] category: success
+[smoke 14:14:49] step[0] exit=0 timed_out=False stdout-tail='uname Windows AMD64\r\nmarker windows-smoke-ok\r\n' stderr-tail=''
+[smoke 14:14:49] artifact count: 1
+[smoke 14:14:49] artifact outputs/arch.txt: http=200 bytes=22 sha256=9690edb612787df2f1a11f98d440d35ad042c9ade580c5085f068f769e28197c relay-sha256-match=True
+[smoke 14:14:49] artifact content: 'windows-smoke-ok AMD64'
+[smoke 14:14:49] batch consumed
+[smoke 14:14:49] smoke verdict: PASS
