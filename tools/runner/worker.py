@@ -97,22 +97,35 @@ def log(msg):
     print(f"[runner {RUNNER_ID} {RUNNER_OS}] {msg}", flush=True)
 
 def relay(method, path, body=None, query="", raw=None, timeout=60):
+    t0 = time.time()
     q = urllib.parse.quote
     if query:
         query = "&".join(f"{k}={q(v, safe='')}" for k, v in
                          ((p.split("=", 1) for p in query.split("&") if p)))
     url = f"{RELAY_URL}{path}{('?' + query) if query else ''}"
     data = raw if raw is not None else (json.dumps(body).encode() if body is not None else None)
+    size = f" bytes={len(data)}" if data else ""
+    def _trace(outcome):
+        # no bodies, no headers, no query values — path + outcome only
+        log(f"trace -> {method} {path} :: {outcome} ({time.time()-t0:.2f}s){size}")
     req = urllib.request.Request(url, data=data, method=method)
     req.add_header("Authorization", f"Bearer {RUNNER_API_KEY}")
     if raw is None:
         req.add_header("Content-Type", "application/json")
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        payload = r.read()
-        try:
-            return json.loads(payload.decode())
-        except Exception:
-            return {"raw": payload}
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            payload = r.read()
+            _trace(r.status)
+            try:
+                return json.loads(payload.decode())
+            except Exception:
+                return {"raw": payload}
+    except urllib.error.HTTPError as e:
+        _trace(f"HTTP {e.code}")
+        raise
+    except Exception as e:
+        _trace(e.__class__.__name__)
+        raise
 
 # ---------------- job execution (unchanged semantics) ----------------
 
@@ -336,18 +349,26 @@ class IntakeHandler(BaseHTTPRequestHandler):
         pass  # access logs would echo payload sizes; keep CI logs clean
 
     def do_GET(self):
-        if self.path.rstrip("/") == "/health":
+        t0 = time.time()
+        path = self.path.rstrip("/")
+        if path == "/health":
             if not self._authorized():
+                log(f"trace <- GET /health :: 401 ({time.time()-t0:.3f}s)")
                 return self._send_json(401, {"detail": "Unauthorized"})
+            log(f"trace <- GET /health :: 200 ({time.time()-t0:.3f}s)")
             return self._send_json(200, {"ok": True, "draining": _draining.is_set()})
+        log(f"trace <- GET {path} :: 404 ({time.time()-t0:.3f}s)")
         self._send_json(404, {"detail": "not found"})
 
     def do_POST(self):
+        t0 = time.time()
         path = self.path.rstrip("/")
         if not self._authorized():
+            log(f"trace <- POST {path} :: 401 ({time.time()-t0:.3f}s)")
             return self._send_json(401, {"detail": "Unauthorized"})
         if path == "/job":
             if _draining.is_set() or _shutdown_flag.is_set():
+                log(f"trace <- POST /job :: 503 draining ({time.time()-t0:.3f}s)")
                 return self._send_json(503, {"draining": True})
             length = self.headers.get("Content-Length")
             if length is None:
@@ -356,20 +377,25 @@ class IntakeHandler(BaseHTTPRequestHandler):
             try:
                 job = json.loads(raw)
             except Exception:
+                log(f"trace <- POST /job :: 422 invalid JSON bytes={len(raw)} ({time.time()-t0:.3f}s)")
                 return self._send_json(422, {"detail": "invalid JSON"})
             jid = job.get("job_id")
             if jid:
                 with _inflight_lock:
                     if jid in _inflight_job_ids:
                         log(f"duplicate delivery of in-flight cell {jid} — not enqueued again")
+                        log(f"trace <- POST /job :: 202 duplicate bytes={len(raw)} ({time.time()-t0:.3f}s)")
                         return self._send_json(202, {"accepted": True, "job_id": jid,
                                                      "duplicate": True})
                     _inflight_job_ids.add(jid)
             _job_queue.put(job)
+            log(f"trace <- POST /job :: 202 accepted bytes={len(raw)} ({time.time()-t0:.3f}s)")
             return self._send_json(202, {"accepted": True, "job_id": jid})
         if path == "/shutdown":
             _draining.set()
+            log(f"trace <- POST /shutdown :: 200 ({time.time()-t0:.3f}s)")
             return self._send_json(200, {"draining": True})
+        log(f"trace <- POST {path} :: 404 ({time.time()-t0:.3f}s)")
         self._send_json(404, {"detail": "not found"})
 
 def start_intake_server(port: int) -> ThreadingHTTPServer:
