@@ -26,8 +26,9 @@ Setup checklist:
 - [ ] Space: Persistent Storage attached at `/data`
 - [ ] GitHub secrets: `HF_TOKEN` (Archnemix bucket), `HF_SPACES_TOKEN` (relay Space repo),
       `RUNNER_API_KEY`, `AGENT_API_KEY`
-- [ ] GitHub variables: `RELAY_URL=https://<space-host>.hf.space/dataset_verification`,
-      `ARCHNEMIX_BUCKET=Archnemix/Archx-Dataset`
+- [ ] GitHub secrets **or** variables: `RELAY_URL=https://<space-host>.hf.space/dataset_verification`,
+      `ARCHNEMIX_BUCKET=Archnemix/Archx-Dataset` (this repo sets them as **secrets** —
+      every workflow reads `vars.X || secrets.X`)
 - [ ] Space **Trusted Publishers**: one GitHub Actions entry — repo
       `archnemix/Archx-Dataset`, ref `refs/heads/main` (previously pinned to the
       retired round-trip branch; without this the keyless deploy 403s)

@@ -39,7 +39,7 @@ jobs:
       - name: Validate manifest & upload to private HF bucket
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}            # scoped write, Archnemix bucket only
-          ARCHNEMIX_BUCKET: ${{ vars.ARCHNEMIX_BUCKET }} # e.g. archnemix/<your-bucket>
+          ARCHNEMIX_BUCKET: ${{ vars.ARCHNEMIX_BUCKET || secrets.ARCHNEMIX_BUCKET }} # e.g. archnemix/<your-bucket>
         run: python tools/sync/hf_sync.py --control control/upload_request.json
 
       - name: Scrub the receipt before committing it

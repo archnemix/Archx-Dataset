@@ -71,6 +71,9 @@ The upload lane is independent of the relay:
 | `RELAY_URL` | `https://<your-space-subdomain>.hf.space/dataset_verification` (subdomain: Space page → `···` → *Embed this Space*, or from the space URL `huggingface.co/spaces/api-relay/api_relay` → `https://api-relay-api-relay.hf.space/...`. Example: `https://api-relay-api-relay.hf.space/dataset_verification`) |
 | `ARCHNEMIX_BUCKET` | `Archnemix/Archx-Dataset` |
 
+Note: these two are also honoured as **secrets** (the workflows everywhere use
+`vars.X || secrets.X` — this repo currently sets them as **secrets**).
+
 Then **delete** any stale secrets you find there: `RELAY_RUNNER_KEY`,
 `RELAY_CLIENT_KEY`, `GITHUB_SHARED_SECRET`, `DESKTOP_API_KEY`, `ARCHX_PERSIST_TOKEN`.
 Nothing reads them anymore.
@@ -198,21 +201,35 @@ corpus (no content is ever committed; the generators are the committed code):
 4. A scrubbed, content-free `receipts/<run_id>.json` is committed back to `main`.
 
 Prerequisites (one-time): the Space already trusts `refs/heads/main` (step 4);
-repo secrets `AGENT_API_KEY`, `HF_TOKEN`; repo variables `RELAY_URL`,
-`ARCHNEMIX_BUCKET`. The dispatching job needs `actions: write` — granted in the
+repo secrets `AGENT_API_KEY`, `HF_TOKEN`, `RELAY_URL` and `ARCHNEMIX_BUCKET`
+(see the note in step 3 — variables work too; the workflows fall back
+`vars → secrets`). The dispatching job needs `actions: write` — granted in the
 workflow itself.
 
-Run it (only when you're ready; nothing triggers it automatically):
+Run it (only when you're ready; nothing runs on push except the trigger file):
 
 ```bash
+# commit-as-trigger: bump the version line and push to main
+printf 'version: 2\n' >> /dev/null && sed -i 's/^version: .*/version: 2/' control/pilot-generate.txt
+git commit -am "control: trigger pilot-generate v2" && git push
+# or dispatch manually:
 gh workflow run pilot-generate.yml --ref main
-# or: Actions → pilot-generate → Run workflow
 ```
 
-Watch: the job logs poll the relay every 10–15 s. Expect: corpus generation
-(seconds) → runner dispatch → worker registration (linux/windows usually 1–10 min;
-macOS depends on capacity) → cells (~2–5 min) → bucket mirror → receipt commit.
-Failure at any stage fails the run **before** anything reaches the bucket.
+Watch (repo-visible, per the house workaround): the job tees everything into
+`control/pilot/results/pilot-<run_id>.log` and `-generate.log`, and commits them
+back even on failure. Read them locally:
+
+```bash
+git pull
+cat control/pilot/results/pilot-<run_id>*.log
+```
+
+Stages: corpus generation (seconds) → runner dispatch → worker registration
+(linux/windows usually 1–10 min; macOS depends on capacity) → cells (~2–5 min)
+→ bucket mirror → receipt commit. Failure at any stage fails the run **before**
+anything reaches the bucket. Budget: this workflow + 3 runners = 4 of the
+5-runner cap.
 
 What this pilot does NOT prove (yet): scale, LLM-written (rather than template)
 samples, `matrix_3os` for the real `exec_3os` depth profiles, or the §6a
