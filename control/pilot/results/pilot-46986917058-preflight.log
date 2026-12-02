@@ -1,0 +1,4 @@
+[preflight 22:38:36] RELAY_URL set: yes
+mount prefix present: yes
+GET /desktop/status -> HTTP 401
+OK — route exists (auth rejected, as expected without credentials)

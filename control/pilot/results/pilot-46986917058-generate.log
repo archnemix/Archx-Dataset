@@ -1,0 +1,8 @@
+RUN_ID=pilot-46986917058
+  selftest pilot-0000 (is_sorted_asc): PASS
+  selftest pilot-0001 (max_diff): PASS
+  selftest pilot-0002 (gcd_calc): PASS
+  selftest pilot-0003 (second_largest): PASS
+  selftest pilot-0004 (is_sorted_asc): PASS
+SELFTEST: 5/5 samples pass locally
+generate_corpus: wrote 5 samples to staging/code.generation_scratch/pilot-46986917058/corpus.jsonl (sha256 05f8a706911d6013…)

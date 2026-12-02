@@ -1,0 +1,31 @@
+[pilot 22:38:37] loaded 5 samples from /home/runner/work/Archx-Dataset/Archx-Dataset/staging/code.generation_scratch/pilot-46986917058/corpus.jsonl
+[pilot 22:38:37] dispatching runner_linux.yml via gh (ref main)
+[pilot 22:38:38] dispatching runner_windows.yml via gh (ref main)
+[pilot 22:38:40] dispatching runner_macos.yml via gh (ref main)
+[pilot 22:38:42] waiting for one online worker per platform ...
+first /desktop/status body (tunnel URLs are never returned):
+{"uptime_seconds": 11220.281311750412, "schema": 4, "totals": {"batches": 21, "cells": 21, "completed": 15}, "jobs_by_status": {"queued": 0, "claimed": 0, "complete": 0}, "pending_batches": 0, "workers": [], "retention_seconds": 10800.0}
+[pilot 22:38:42] workers online: {'linux': 0, 'windows': 0, 'macos': 0}
+[pilot 22:38:57] workers online: {'linux': 0, 'windows': 0, 'macos': 0}
+[pilot 22:39:12] workers online: {'linux': 0, 'windows': 0, 'macos': 0}
+[pilot 22:39:27] workers online: {'linux': 0, 'windows': 0, 'macos': 0}
+[pilot 22:39:43] workers online: {'linux': 0, 'windows': 0, 'macos': 0}
+[pilot 22:39:58] workers online: {'linux': 1, 'windows': 0, 'macos': 0}
+[pilot 22:40:13] workers online: {'linux': 1, 'windows': 0, 'macos': 0}
+[pilot 22:40:28] workers online: {'linux': 1, 'windows': 0, 'macos': 1}
+[pilot 22:40:44] workers online: {'linux': 1, 'windows': 0, 'macos': 1}
+[pilot 22:40:59] workers online: {'linux': 1, 'windows': 0, 'macos': 1}
+[pilot 22:41:14] workers online: {'linux': 1, 'windows': 0, 'macos': 1}
+[pilot 22:41:29] workers online: {'linux': 1, 'windows': 0, 'macos': 1}
+[pilot 22:41:45] workers online: {'linux': 1, 'windows': 0, 'macos': 1}
+[pilot 22:42:03] workers online: {'linux': 1, 'windows': 1, 'macos': 1}
+[pilot 22:42:03] submitting batch pilot-46986917058 (5 jobs x 3 platforms)
+[pilot 22:42:03] batch submitted: {"batch_id": "pilot-46986917058", "status": "pending", "submitted_at": "2026-12-02T22:42:03Z", "completed_at": null, "job_count": 15, "completed_job_count": 0, "remaining": 15, "results": [{"job_id": "job_ad1bdd176ad3#linux/python-3.12", "status": "queued", "cell": "linux/python-3.12", "platform": "
+[pilot 22:42:24] cells ok=15/15; failures=none
+[pilot 22:42:24] ledger written (content-free)
+[pilot 22:42:24] mirroring staging -> private bucket via hf_sync.py (real run)
+hf_sync: 2 files, 7862 bytes -> hf:archnemix/textual/coding/python/custom_projects/pilot_generation_scratch/pilot-46986917058
+hf_sync: hf CLI found; starting bucket sync
+hf_sync: bucket sync complete
+hf_sync: receipt written to receipts/pilot-46986917058.json
+[pilot 22:42:26] done; receipt: receipts/pilot-46986917058.json (content-free; workflow will commit it)

@@ -1,0 +1,22 @@
+{
+  "run_id": "pilot-46986917058",
+  "category": "code.generation_scratch",
+  "cell": null,
+  "batch_sha256_files": [
+    {
+      "name": "ledger.json",
+      "bytes": 2374,
+      "sha256": "f758ef9c0a49d072c2db4400a1861483aa214f1cc3b8a06adf3ebb16d1f5bf0e"
+    },
+    {
+      "name": "corpus.jsonl",
+      "bytes": 5488,
+      "sha256": "05f8a706911d6013efcfa074324737d79ccc9e783d03e917dfd6aba91b5443d4"
+    }
+  ],
+  "total_bytes": 7862,
+  "file_count": 2,
+  "hf_destination": "hf:archnemix/textual/coding/python/custom_projects/pilot_generation_scratch/pilot-46986917058",
+  "dry_run": false,
+  "verifier_version": "pilot-templates-v1"
+}
