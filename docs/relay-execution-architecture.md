@@ -55,7 +55,7 @@ Why the tunnel is the right default:
   `RUNNER_API_KEY`, so a leaked/guessed tunnel URL alone cannot execute anything.
 - **Wake semantics are trivial.** The relay already knows which runners are
   registered per generation; a submitted batch is pushed within seconds. The
-  hourly `space-keepalive.yml` still applies (HF free tier sleeps; a sleeping
+  hourly `.github/workflows/keepalive.yml` still applies (HF free tier sleeps; a sleeping
   Space cannot push anything).
 
 Two keys, two audiences, unchanged in spirit: `AGENT_API_KEY` (agents) and
@@ -150,10 +150,12 @@ never inspects content beyond path validation.
   claimed platform is not the one its range is reserved for. Once a runner submits with
   an ID, that ID is that OS's, always; re-registering it for another OS is rejected.
   Current production IDs: linux `1`, macOS `21`, Windows `41`.
-- `runner_linux.yml` / `runner_windows.yml` — cron every 5h; `RUNNER_LIFETIME_SECONDS=20400`
+- `runner_linux.yml` / `runner_windows.yml` — cron every 5h (offset 10 min); `RUNNER_LIFETIME_SECONDS=20400`
   (5h40m) **plus `RUNNER_IDLE_TIMEOUT_SECONDS=600`** — GitHub bills wall-clock, so a
-  runner with no pushed work exits after 10 idle minutes. `runner_macos.yml` is
-  `workflow_dispatch`-only (10× minutes; 5-minute idle exit) until macOS cells are routine.
+  runner with no pushed work exits after 10 idle minutes. `runner_macos.yml` has **no
+  cron** — it fires on manual dispatch or on a push touching
+  `control/roundtrip/trigger.txt` (10× minutes; 5-minute idle exit,
+  `RUNNER_IDLE_TIMEOUT_SECONDS=300`) until macOS cells are routine.
   Each generation opens fresh quick tunnels; supersede via relay (same
   `worker_id`, new URL) + a `/shutdown` push to the old tunnels.
 - GitHub hard-kill at 6h ≫ 5h40m self-stop. Cron every 5h ⇒ overlap = one superseded

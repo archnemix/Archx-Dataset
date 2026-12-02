@@ -33,7 +33,7 @@ sample *provably* correct rather than presumed correct.
 - `config/runner_budget.yaml` — 5-runner fleet budget + runtime tag matrix
 - `schema/`, `profiles/`, `categories/`, `quotas/` — category registry & verification depths
 
-## Runner & language wiring (as of this branch)
+## Runner & language wiring (on `main`)
 - Runner ID reservation (permanent once submitted): **linux 1–20, macOS 21–40, Windows 41–50**.
   The relay rejects registration of any ID outside these ranges or paired with the wrong OS (422).
 - Runtime selection per job: explicit `runtime` tag > inference from file extensions

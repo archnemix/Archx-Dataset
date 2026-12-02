@@ -148,10 +148,10 @@ caps: 2 GiB, 2000 files, allowed extensions only), scrubs the receipt, and commi
 **content-free** `receipts/<run_id>.json` back to the branch. It never executes job
 code and never writes sample content into Git.
 
-Why you probably have to run it yourself: the repo (and this branch) contains **no
+Why you probably have to run it yourself: the repo contains **no
 legitimate staged dataset content** — `staging/` is git-ignored by rule — and the upload
 lane needs two repo secrets only you control: `HF_TOKEN` (write to the Archnemix bucket
-only) and `ARCHNEMIX_BUCKET` (`archnemix/<bucket>`). Until a real verified batch exists
+only) and `ARCHNEMIX_BUCKET` (`Archnemix/Archx-Dataset`). Until a real verified batch exists
 in staging, a "pilot" with fabricated samples would put fake data in the private bucket.
 
 Run it like this, when (and only when) a real verified batch is staged:
@@ -162,7 +162,7 @@ Run it like this, when (and only when) a real verified batch is staged:
 2. Commit a content-free request:
    `git add control/upload_request.json && git commit -m "control: upload request <run_id>" && git push`
    with `{"run_id": "<6–81 chars [A-Za-z0-9._-]>", "category": "<category>",
-   "batch_dir": "<staging/…-relative path>", "hf_path": "archnemix/<bucket>/<dest>"}`
+   "batch_dir": "<staging/…-relative path>", "hf_path": "Archnemix/Archx-Dataset/<dest>"}`
    (schema enforced by `tools/sync/hf_sync.py`; mismatch fails the run closed).
 3. The push triggers `upload_verified.yml`. Watch: the log prints
    counts/hashes only. On success a `receipts/<run_id>.json` is committed to the

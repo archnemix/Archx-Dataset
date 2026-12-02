@@ -9,7 +9,7 @@ Live proof that the whole pipeline works end to end.
     macOS worker to come online, submits the custom example
     (`tools/smoke/relay_roundtrip.py`), polls for the verdict, downloads + verifies
     the artifact, consumes the batch.
-- `results/` — run logs committed back to this branch by the workflows
+- `results/` — run logs committed back to the repository by the workflows
   (`relay-smoke-<run_id>.log`, `macos-runner-<run_id>.log`, `preflight-runner-<run_id>.log`).
   Scrubbed of secrets by construction: timestamps, statuses, hashes, the relay host only.
   Never samples, never keys.
