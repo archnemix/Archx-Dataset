@@ -60,7 +60,7 @@ jobs:
           fi
           code=$(curl -s -o "$out" -w "%{http_code}" --max-time 20 \
                  -H "Authorization: Bearer $RUNNER_API_KEY" \
-                 "$RELAY_URL/dataset_verification/desktop/debug?limit=400" || echo 000)
+                 "$RELAY_URL/desktop/debug?limit=400" || echo 000)
           echo "debug ring fetch: HTTP $code"
           [ "$code" = "200" ] || printf '{"error": "debug fetch HTTP %s"}' "$code" > "$out"
           exit 0

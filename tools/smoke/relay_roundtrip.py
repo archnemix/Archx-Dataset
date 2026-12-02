@@ -68,6 +68,13 @@ def req(method, path, body=None):
 
 
 # ---- 1) wait for the worker to register (and be responsive) ----
+PLATFORM_ALIASES = {
+    "linux": ("linux",),
+    "windows": ("windows", "win32", "win"),
+    "macos": ("macos", "darwin", "osx", "macosx"),
+}
+
+
 def _platform_of(w):
     env = w.get("environment")
     if isinstance(env, dict) and env.get("platform"):
@@ -95,36 +102,39 @@ while time.time() < deadline:
     _code, payload = req("GET", "/desktop/status")
     d = json.loads(payload)
     workers = d.get("workers") or []
-    macos = [w for w in workers
-             if _platform_of(w) in ("macos", "darwin", "osx", "macosx")
-             and _status_of(w) in ("idle", "busy", "online")]
-    log(f"workers online={len(workers)} {WORKER_PLATFORM}={len(macos)}")
+    aliases = PLATFORM_ALIASES.get(WORKER_PLATFORM, (WORKER_PLATFORM,))
+    matched = [w for w in workers
+               if _platform_of(w) in aliases
+               and _status_of(w) in ("idle", "busy", "online")]
+    log(f"workers online={len(workers)} {WORKER_PLATFORM}={len(matched)}")
     if workers:  # print the (redacted) worker structs — runtime metadata, never config values
         log("worker structs: " + json.dumps([_safe_worker(w) for w in workers]))
-    if macos:
-        worker = macos[0]
+    if matched:
+        worker = matched[0]
         log(f"worker registered: id={worker.get('worker_id')} status={_status_of(worker)} "
             f"platform={_platform_of(worker)}")
         break
     time.sleep(10)
 if worker is None:
-    log("FAIL — no online macOS worker registered before timeout")
+    log(f"FAIL — no online {WORKER_PLATFORM} worker registered before timeout")
     sys.exit(1)
 
 # ---- 2) submit the custom example ----
 ts = int(time.time())
+EXPECTED_SYSTEM = {"linux": "Linux", "windows": "Windows", "macos": "Darwin"}
+expected_system = EXPECTED_SYSTEM.get(WORKER_PLATFORM, WORKER_PLATFORM.capitalize())
+marker = f"{WORKER_PLATFORM}-smoke-ok"
 job = {
-    "job_id": f"smoke_macos_custom_{ts}",
+    "job_id": f"smoke_{WORKER_PLATFORM}_{ts}",
     "platform": WORKER_PLATFORM,
     "runtime": "python-3.12",
     "files": {"main.py": (
         "import platform, pathlib\n"
         "print('uname', platform.system(), platform.machine())\n"
-        "assert platform.system() == 'Darwin', 'expected macOS'\n"
-        "assert platform.machine() in ('arm64', 'x86_64')\n"
+        f"assert platform.system() == '{expected_system}', 'expected {expected_system}'\n"
         "pathlib.Path('outputs').mkdir(exist_ok=True)\n"
-        "pathlib.Path('outputs/arch.txt').write_text('macos-smoke-ok ' + platform.machine())\n"
-        "print('marker macos-smoke-ok')\n")},
+        f"pathlib.Path('outputs/arch.txt').write_text('{marker} ' + platform.machine())\n"
+        f"print('marker {marker}')\n")},
     "entry_point": "python main.py",
     "timeout": 300,
 }
@@ -161,7 +171,7 @@ while time.time() < deadline:
             log(f"artifact {a.get('path')}: http={acode} bytes={len(adata)} "
                 f"sha256={digest} relay-sha256-match={sha_ok}")
             log(f"artifact content: {text.strip()!r}")
-            if a.get("path") == "outputs/arch.txt" and text.startswith("macos-smoke-ok") and sha_ok:
+            if a.get("path") == "outputs/arch.txt" and text.startswith(marker) and sha_ok:
                 artifact_ok = True
         ok = r0.get("category") == "success" and artifact_ok
         req("GET", f"/desktop/batch/{batch_id}?consume=true")
