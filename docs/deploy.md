@@ -180,6 +180,45 @@ If you'd rather have me run it: I can push a **dry-run-style request** only with
 caller-supplied staging batch and your go-ahead, using the same workflow — but I will
 not fabricate a dataset batch to satisfy the lane.
 
+### 6b. End-to-end corpus pilot (`pilot-generate` workflow)
+
+A self-contained proof of the whole generation protocol with a **deterministic**
+corpus (no content is ever committed; the generators are the committed code):
+
+1. `tools/pilot/generate_corpus.py` (seeded) emits 5 Python tasks
+   (prompt + canonical solution + `check.py`) to `staging/code.generation_scratch/<run_id>/`.
+2. `tools/pilot/run_pilot.py` dispatches `runner-linux`, `runner-windows` and
+   `runner-macos`, waits until one worker per OS is online on the relay, submits
+   **one** batch (5 jobs × matrix `[linux, windows, macos]` = 15 cells,
+   runtime `python-3.12`), waits for completion and requires **every cell exit 0**
+   (fail-closed — nothing uploads on any failing cell).
+3. The staging dir (corpus + content-free `ledger.json`) is mirrored to the
+   **private Archnemix bucket** at `Textual/coding/Python/custom_projects/
+   pilot_generation_scratch/<run_id>/` via `tools/sync/hf_sync.py`.
+4. A scrubbed, content-free `receipts/<run_id>.json` is committed back to `main`.
+
+Prerequisites (one-time): the Space already trusts `refs/heads/main` (step 4);
+repo secrets `AGENT_API_KEY`, `HF_TOKEN`; repo variables `RELAY_URL`,
+`ARCHNEMIX_BUCKET`. The dispatching job needs `actions: write` — granted in the
+workflow itself.
+
+Run it (only when you're ready; nothing triggers it automatically):
+
+```bash
+gh workflow run pilot-generate.yml --ref main
+# or: Actions → pilot-generate → Run workflow
+```
+
+Watch: the job logs poll the relay every 10–15 s. Expect: corpus generation
+(seconds) → runner dispatch → worker registration (linux/windows usually 1–10 min;
+macOS depends on capacity) → cells (~2–5 min) → bucket mirror → receipt commit.
+Failure at any stage fails the run **before** anything reaches the bucket.
+
+What this pilot does NOT prove (yet): scale, LLM-written (rather than template)
+samples, `matrix_3os` for the real `exec_3os` depth profiles, or the §6a
+`upload_verified` lane on real curated batches. Treat it as the gate that the
+generation protocol works end-to-end — not as a dataset release.
+
 ## 7. If something breaks
 
 | Symptom | Likely cause / fix |

@@ -1,0 +1,83 @@
+# Archx pilot: deterministic corpus -> live relay round-trip (linux+windows+macos)
+# -> private HF bucket -> content-free receipt committed back.
+#
+# MANUAL ONLY (workflow_dispatch). Never runs on push. One run costs:
+#   - 1 short ubuntu job (this workflow)
+#   - 1 worker generation each on runner-linux / runner-windows / runner-macos
+#     (dispatched by this workflow; macos is 10x minutes and may queue)
+# The corpus is generated at runtime from templates (tools/pilot/generate_corpus.py)
+# and is never committed; only a scrubbed, content-free receipt lands in Git.
+#
+# Requires (repo settings): variable RELAY_URL, variable ARCHNEMIX_BUCKET,
+# secrets AGENT_API_KEY, HF_TOKEN, and the Space already trusting refs/heads/main.
+
+name: pilot-generate
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: write   # commit the content-free receipt back
+  actions: write    # dispatch runner_{linux,windows,macos}.yml from this workflow
+
+concurrency:
+  group: pilot-generate
+  cancel-in-progress: false
+
+jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install the hf CLI + huggingface_hub
+        run: |
+          curl -LsSf https://hf.co/cli/install.sh | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          pip install --no-cache-dir "huggingface_hub>=1.5"
+
+      - name: Generate corpus (deterministic; nothing committed)
+        env:
+          RUN_ID: pilot-${{ github.run_id }}
+        run: |
+          set -e
+          echo "RUN_ID=$RUN_ID" >> "$GITHUB_ENV"
+          python tools/pilot/generate_corpus.py --run-id "$RUN_ID" --n 5 --selftest \
+            --out "staging/code.generation_scratch/$RUN_ID"
+
+      - name: Relay round-trip + bucket mirror
+        env:
+          RELAY_URL: ${{ vars.RELAY_URL }}
+          AGENT_API_KEY: ${{ secrets.AGENT_API_KEY }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          ARCHNEMIX_BUCKET: ${{ vars.ARCHNEMIX_BUCKET }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          python tools/pilot/run_pilot.py --run-id "$RUN_ID" \
+            --staging "staging/code.generation_scratch/$RUN_ID" \
+            --dispatch-runners
+
+      - name: Commit the content-free receipt
+        run: |
+          set -e
+          git config user.name  "archx-ci[bot]"
+          git config user.email "archx-ci[bot]@users.noreply.github.com"
+          git add "receipts/${RUN_ID}.json"
+          python tools/sync/scrub.py "receipts/${RUN_ID}.json"
+          git diff --cached --quiet || git commit -m "receipt(pilot): ${RUN_ID}"
+          git push
+
+      - name: Summary
+        if: always()
+        run: |
+          echo "run_id=${RUN_ID}"
+          ls -la receipts/ | tail -5 || true
+          echo "staging content never enters Git."
