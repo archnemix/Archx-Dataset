@@ -51,8 +51,29 @@ def gh_dispatch(workflow):
     return True
 
 
+PLATFORM_ALIASES = {
+    "linux": ("linux",),
+    "windows": ("windows", "win32", "win"),
+    "macos": ("macos", "darwin", "osx", "macosx"),
+}
+
+
+def _platform_of(w):
+    # The relay nests the normalized platform under environment{} (the top-level
+    # platform field is absent on some generations); lowercase either way.
+    env = w.get("environment")
+    if isinstance(env, dict) and env.get("platform"):
+        return str(env["platform"]).lower()
+    return str(w.get("platform") or "").lower()
+
+
+def _status_of(w):
+    return str(w.get("status") or "online").lower()
+
+
 def wait_for_workers(rc, timeout_s):
     deadline = time.time() + timeout_s
+    first_dump = False
     while time.time() < deadline:
         try:
             s = rc.status()
@@ -60,13 +81,17 @@ def wait_for_workers(rc, timeout_s):
             log(f"status poll failed ({e}); retrying")
             time.sleep(10)
             continue
-        workers = s.get("workers", [])
+        if not first_dump:                     # one raw dump for shape certainty
+            first_dump = True
+            print("first /desktop/status body (tunnel URLs are never returned):")
+            print(json.dumps(s)[:3000])
+        workers = s.get("workers", []) or []
         have = {}
         for w in workers:
-            plat = w.get("platform")
-            if plat in PLATFORMS and w.get("status") in ("idle", "busy"):
-                have.setdefault(plat, 0)
-                have[plat] += 1
+            plat = _platform_of(w)
+            for name, aliases in PLATFORM_ALIASES.items():
+                if plat in aliases and _status_of(w) in ("idle", "busy", "online"):
+                    have[name] = have.get(name, 0) + 1
         missing = [p for p in PLATFORMS if p not in have]
         log(f"workers online: {dict((p, have.get(p, 0)) for p in PLATFORMS)}")
         if not missing:

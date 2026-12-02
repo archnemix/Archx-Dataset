@@ -27,8 +27,10 @@ permissions:
   actions: write    # dispatch runner_{linux,windows,macos}.yml from this workflow
 
 concurrency:
+  # Superseding a pending pilot is always safe (fail-closed: a cancelled pilot
+  # uploads nothing) — set true so reruns don't serialize behind stale ones.
   group: pilot-generate
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   pilot:
