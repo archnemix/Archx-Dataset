@@ -27,6 +27,7 @@ sample *provably* correct rather than presumed correct.
 - `.github/workflows/keepalive.yml` — hourly cryptographically-random Space health ping
 - `space/tests/` — e2e (push delivery, crash recovery) + detailed (13/13) + heartbeat + languages (runtime inference, runner-ID reservation)
 - `tools/sync/hf_sync.py` + `.github/workflows/upload_verified.yml` — bucket upload + receipt
+- `tools/pilot/` + `.github/workflows/pilot_generate.yml` — manual end-to-end pilot (deterministic corpus → live 3-OS relay round-trip → private bucket → content-free receipt)
 - `tools/sync/scrub.py` — fail-closed secret/payload scrubber
 - `.github/workflows/runner_{linux,windows,macos}.yml` — 3 OS runner generations (Linux 1-20, macOS 21-40, Windows 41-50 runner IDs)
 - `.github/workflows/toolchain_matrix.yml` — native hello-world for every wired toolchain, per OS (not the relay path)
