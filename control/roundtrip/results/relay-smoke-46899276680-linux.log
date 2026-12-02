@@ -1,0 +1,46 @@
+[smoke 14:09:46] RELAY_URL set: yes; mount prefix present: yes
+[smoke 14:09:46] waiting up to 900s for an online linux worker…
+[smoke 14:09:46] workers online=0 linux=0
+[smoke 14:09:56] workers online=0 linux=0
+[smoke 14:10:07] workers online=0 linux=0
+[smoke 14:10:17] workers online=0 linux=0
+[smoke 14:10:27] workers online=0 linux=0
+[smoke 14:10:37] workers online=0 linux=0
+[smoke 14:10:47] workers online=0 linux=0
+[smoke 14:10:57] workers online=0 linux=0
+[smoke 14:11:08] workers online=0 linux=0
+[smoke 14:11:18] workers online=0 linux=0
+[smoke 14:11:28] workers online=0 linux=0
+[smoke 14:11:38] workers online=0 linux=0
+[smoke 14:11:48] workers online=0 linux=0
+[smoke 14:11:58] workers online=0 linux=0
+[smoke 14:12:09] workers online=0 linux=0
+[smoke 14:12:19] workers online=0 linux=0
+[smoke 14:12:29] workers online=0 linux=0
+[smoke 14:12:39] workers online=0 linux=0
+[smoke 14:12:49] workers online=0 linux=0
+[smoke 14:12:59] workers online=0 linux=0
+[smoke 14:13:09] workers online=0 linux=0
+[smoke 14:13:20] workers online=0 linux=0
+[smoke 14:13:30] workers online=0 linux=0
+[smoke 14:13:40] workers online=0 linux=0
+[smoke 14:13:50] workers online=0 linux=0
+[smoke 14:14:00] workers online=1 linux=1
+[smoke 14:14:00] worker structs: [{"worker_id": 1, "status": "idle", "platform": "linux", "os_version": "ubuntu-latest", "runtimes": ["python-3.10", "python-3.11", "python-3.12", "python-3.13", "python-3.14", "node-22", "java-21", "rust-stable", "gcc-14", "dotnet-6", "dotnet-8", "nasm", "ffmpeg", "go-1.23", "swift-6", "kotlin-2", "ruby-3.3", "php-8.3"], "registered_at": "2026-12-02T14:13:52Z", "last_seen_at": "2026-12-02T14:13:52Z", "last_heartbeat_at": "2026-12-02T14:13:54Z", "last_heartbeat_ok_at": null, "last_heartbeat_ok": false, "heartbeat_failures": 1}]
+[smoke 14:14:00] worker registered: id=1 status=idle platform=linux
+[smoke 14:14:00] submit: 200 {"batch_id":"batch_smoke_1796220840","status":"pending","submitted_at":"2026-12-02T14:14:00Z","completed_at":null,"job_count":1,"completed_job_count":0,"remaining":1,"results":[{"job_id":"smoke_linux_1796220840#linux/python-3.12","status":"queued","cell":"linux/python-3.12","platform":"linux","runti
+[smoke 14:14:00] batch submitted: batch_smoke_1796220840
+[smoke 14:14:00] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 14:14:11] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 14:14:21] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 14:14:31] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 14:14:41] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 14:14:51] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 14:15:01] cell: smoke_linux_1796220840#linux/python-3.12
+[smoke 14:15:01] category: success
+[smoke 14:15:01] step[0] exit=0 timed_out=False stdout-tail='uname Linux x86_64\nmarker linux-smoke-ok\n' stderr-tail=''
+[smoke 14:15:01] artifact count: 1
+[smoke 14:15:02] artifact outputs/arch.txt: http=200 bytes=21 sha256=15193e7f5c4f5fa9df535ede711f655bdf4c3364e730418580ebe1aed7aa8f37 relay-sha256-match=True
+[smoke 14:15:02] artifact content: 'linux-smoke-ok x86_64'
+[smoke 14:15:02] batch consumed
+[smoke 14:15:02] smoke verdict: PASS
