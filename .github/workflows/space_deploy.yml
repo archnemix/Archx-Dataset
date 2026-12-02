@@ -76,7 +76,7 @@ jobs:
       - name: Wait for the Space to answer /health
         run: |
           for i in $(seq 1 40); do
-            code=$(curl -s -o /tmp/health.json -w "%{http_code}" "https://api-relay-api_relay.hf.space/health" || true)
+            code=$(curl -s -o /tmp/health.json -w "%{http_code}" "https://api-relay-api-relay.hf.space/health" || true)
             echo "attempt $i: HTTP $code $(cat /tmp/health.json 2>/dev/null | head -c 200)"
             if [ "$code" = "200" ]; then exit 0; fi
             sleep 15
