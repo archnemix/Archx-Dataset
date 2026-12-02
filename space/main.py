@@ -1,7 +1,15 @@
 import importlib
+import logging
 import os
 import pkgutil
 from pathlib import Path
+
+# The relay logs via logger 'archx_relay'. Without this, the root logger stays
+# at WARNING with no handler on stdout and HF Space logs show NOTHING from the
+# relay at all (push attempts, claim decisions, crash recovery). INFO is the
+# useful floor; override with LOG_LEVEL=DEBUG when diagnosing.
+logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"),
+                    format="%(asctime)s %(levelname)s %(name)s %(message)s")
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
