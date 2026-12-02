@@ -1,0 +1,17 @@
+[runner 21 macos] cloudflare quick tunnel established: https://magnitude-discs-removable-comprehensive.trycloudflare.com
+[runner 21 macos] cloudflare quick tunnel established: https://readings-ratings-uniform-tracker.trycloudflare.com
+[runner 21 macos] cloudflare quick tunnel established: https://occurs-marion-sort-revisions.trycloudflare.com
+[runner 21 macos] intake on 3 port(s) starting at 8788; opened 3 tunnel(s) — relay fails over across them
+[runner 21 macos] trace -> POST /worker/register :: 200 (0.29s) bytes=641
+[runner 21 macos] registered 3 tunnel(s); lifetime 20400s
+[runner 21 macos] pull backstop active — every 60s (gentle)
+[runner 21 macos] trace -> POST /worker/next :: 200 (0.09s) bytes=105
+[runner 21 macos] trace <- GET /health :: 200 (0.000s)
+[runner 21 macos] trace -> POST /worker/next :: 200 (0.12s) bytes=105
+[runner 21 macos] trace -> POST /worker/next :: 200 (0.19s) bytes=105
+[runner 21 macos] trace -> POST /worker/next :: 200 (0.11s) bytes=105
+[runner 21 macos] trace -> POST /worker/next :: 200 (0.18s) bytes=105
+[runner 21 macos] no work received for 300s — exiting to save runner minutes (rerun via workflow_dispatch or next cron)
+[runner 21 macos] lifetime/drain reached — finishing in-flight cells (grace 900s), not accepting new ones
+[runner 21 macos] trace -> POST /worker/done :: 200 (0.12s) bytes=93
+[runner 21 macos] reported done
