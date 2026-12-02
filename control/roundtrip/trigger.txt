@@ -9,3 +9,4 @@ detailed-test v9 1796197289 — post-Space-UPDATE round-trip (updated 2026-11-30
 detailed-test v10 1796202617 — round-trip on rebuilt Space (new logging + worker reaping; CI-deployed)
 detailed-test v11 1796205105 — 3-OS full-blown round-trip (runners traced; Space debug ring via /desktop/debug)
 detailed-test v12 1796205136 — 3-OS matrix smoke fixed (job-level concurrency)
+detailed-test v13 1796205202 — 3-OS retrigger (linux/windows runner perms fixed)

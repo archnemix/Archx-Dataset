@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: none
+  contents: read   # checkout needs read; the runner pushes nothing
 
 concurrency:
   group: runner-linux
