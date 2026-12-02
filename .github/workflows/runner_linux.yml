@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read   # checkout needs read; the runner pushes nothing
+  contents: write  # publishes the runner log to the branch (same pattern as runner-macos)
 
 concurrency:
   group: runner-linux
@@ -30,9 +30,12 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install system toolchains
+        shell: bash {0}
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq nasm gcc g++ make ffmpeg >/dev/null
+          mkdir -p control/roundtrip/results
+          set -o pipefail
+          { echo "== apt update/install =="; sudo apt-get update; sudo apt-get install -y nasm gcc g++ make ffmpeg; } \
+            2>&1 | tee "control/roundtrip/results/runner-linux-${GITHUB_RUN_ID}.log"
 
       - uses: actions/setup-python@v5
         with:
@@ -88,4 +91,27 @@ jobs:
           RUNNER_LIFETIME_SECONDS: "20400"
           RUNNER_IDLE_TIMEOUT_SECONDS: "600"
           BASE_VENV_DIR: /opt/venvs
-        run: python tools/runner/worker.py
+        run: |
+          set -o pipefail
+          python tools/runner/worker.py 2>&1 | tee -a "control/roundtrip/results/runner-linux-${GITHUB_RUN_ID}.log"
+
+      - name: Publish log to branch
+        if: always()
+        shell: bash {0}
+        run: |
+          set -e
+          BRANCH="${GITHUB_REF_NAME}"
+          git config user.name "archx-ci[bot]"
+          git config user.email "archx-ci[bot]@users.noreply.github.com"
+          git add control/roundtrip/results
+          if git diff --cached --quiet; then
+            echo "nothing to publish"
+            exit 0
+          fi
+          git commit -q -m "roundtrip: runner-linux log for run ${GITHUB_RUN_ID}"
+          for i in 1 2 3 4; do
+            git pull --rebase origin "$BRANCH" && git push origin "HEAD:$BRANCH" && exit 0
+            sleep 5
+          done
+          echo "failed to push roundtrip log" >&2
+          exit 1
