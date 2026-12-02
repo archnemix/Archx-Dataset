@@ -1,0 +1,16 @@
+[runner 5 macOS] cloudflare quick tunnel established: https://answering-cooper-curious-what.trycloudflare.com
+[runner 5 macOS] tunnel 2 on port 8789 did not come up (RuntimeError) — skipping
+[runner 5 macOS] cloudflare quick tunnel established: https://jvc-determination-assisted-maui.trycloudflare.com
+[runner 5 macOS] intake on 2 port(s) starting at 8788; opened 2 tunnel(s) — relay fails over across them
+[runner 5 macOS] trace -> POST /worker/register :: 200 (0.42s) bytes=429
+[runner 5 macOS] registered 2 tunnel(s); lifetime 20400s
+[runner 5 macOS] pull backstop active — every 60s (gentle)
+[runner 5 macOS] trace -> POST /worker/next :: 200 (0.22s) bytes=94
+[runner 5 macOS] trace -> POST /worker/next :: 200 (0.23s) bytes=94
+[runner 5 macOS] trace -> POST /worker/next :: 200 (0.25s) bytes=94
+[runner 5 macOS] trace -> POST /worker/next :: 200 (0.31s) bytes=94
+[runner 5 macOS] trace -> POST /worker/next :: 200 (0.25s) bytes=94
+[runner 5 macOS] no work received for 300s — exiting to save runner minutes (rerun via workflow_dispatch or next cron)
+[runner 5 macOS] lifetime/drain reached — finishing in-flight cells (grace 900s), not accepting new ones
+[runner 5 macOS] trace -> POST /worker/done :: 200 (0.23s) bytes=82
+[runner 5 macOS] reported done
