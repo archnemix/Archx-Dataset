@@ -1,0 +1,29 @@
+[smoke 10:47:06] RELAY_URL set: yes; mount prefix present: yes
+[smoke 10:47:06] waiting up to 900s for an online windows worker…
+[smoke 10:47:06] workers online=0 windows=0
+[smoke 10:47:16] workers online=0 windows=0
+[smoke 10:47:26] workers online=0 windows=0
+[smoke 10:47:36] workers online=0 windows=0
+[smoke 10:47:46] workers online=0 windows=0
+[smoke 10:47:56] workers online=0 windows=0
+[smoke 10:48:06] workers online=0 windows=0
+[smoke 10:48:16] workers online=0 windows=0
+[smoke 10:48:26] workers online=0 windows=0
+[smoke 10:48:36] workers online=0 windows=0
+[smoke 10:48:46] workers online=0 windows=0
+[smoke 10:48:56] workers online=0 windows=0
+[smoke 10:49:06] workers online=0 windows=0
+[smoke 10:49:16] workers online=1 windows=1
+[smoke 10:49:16] worker structs: [{"worker_id": 4, "status": "idle", "platform": "windows", "os_version": "windows-latest", "runtimes": ["python-3.10", "python-3.11", "python-3.12", "python-3.13", "node-22", "java-21", "dotnet-6", "dotnet-8"], "registered_at": "2026-12-02T10:49:09Z", "last_seen_at": "2026-12-02T10:49:14Z", "last_heartbeat_at": "2026-12-02T10:49:12Z", "last_heartbeat_ok_at": "2026-12-02T10:49:12Z", "last_heartbeat_ok": true, "heartbeat_failures": 0}]
+[smoke 10:49:16] worker registered: id=4 status=idle platform=windows
+[smoke 10:49:16] submit: 200 {"batch_id":"batch_smoke_1796208556","status":"pending","submitted_at":"2026-12-02T10:49:16Z","completed_at":null,"job_count":1,"completed_job_count":0,"remaining":1,"results":[{"job_id":"smoke_windows_1796208556#windows/python-3.12","status":"queued","cell":"windows/python-3.12","platform":"windows
+[smoke 10:49:16] batch submitted: batch_smoke_1796208556
+[smoke 10:49:16] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:49:26] cell: smoke_windows_1796208556#windows/python-3.12
+[smoke 10:49:26] category: success
+[smoke 10:49:26] step[0] exit=0 timed_out=False stdout-tail='uname Windows AMD64\r\nmarker windows-smoke-ok\r\n' stderr-tail=''
+[smoke 10:49:26] artifact count: 1
+[smoke 10:49:26] artifact outputs/arch.txt: http=200 bytes=22 sha256=9690edb612787df2f1a11f98d440d35ad042c9ade580c5085f068f769e28197c relay-sha256-match=True
+[smoke 10:49:26] artifact content: 'windows-smoke-ok AMD64'
+[smoke 10:49:26] batch consumed
+[smoke 10:49:26] smoke verdict: PASS
