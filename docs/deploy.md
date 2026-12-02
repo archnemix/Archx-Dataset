@@ -77,13 +77,18 @@ Nothing reads them anymore.
 
 ## 4. Deploy the relay code
 
-Merging this branch to `main` deploys automatically: `space_deploy.yml` triggers on
-changes to `space/**` or itself, runs the three relay test suites plus the languages
-suite, then publishes `space/` to the Space **keyless** via Trusted Publishers
-(no `HF_SPACES_TOKEN` involved). Manual deploy remains available via
-**Actions → space-deploy → Run workflow** from the branch. The legacy
-`deploy_space.yml` (manual, needs `HF_SPACES_TOKEN` in the `api-relay` account) is
-unchanged and is only a fallback. The Space rebuilds (~2–4 min).
+Pushing `space/**` or the deploy workflow itself to `main` deploys automatically:
+`space_deploy.yml` (branch filter `main`) runs the three relay test suites plus the
+languages suite, then publishes `space/` to the Space **keyless** via Trusted
+Publishers (no `HF_SPACES_TOKEN` involved). The Space rebuilds (~2–4 min).
+
+**Trusted Publishers pin.** The Space must trust the ref that deploys it:
+`api-relay/api_relay` → *Settings → Trusted Publishers → GitHub Actions* → repo
+`archnemix/Archx-Dataset`, ref `refs/heads/main`. It was previously pinned to the
+retired `arena/b91f5e74-archx-dataset` branch; with that branch deleted, the OIDC
+exchange fails with 403 until the owner updates the pin. Until then, use the legacy
+**Actions → deploy-space → Run workflow** (`deploy_space.yml`, needs
+`HF_SPACES_TOKEN` in the `api-relay` account) as the fallback.
 
 ## 5. Verify the deployment (4 curls)
 

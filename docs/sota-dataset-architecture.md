@@ -1,7 +1,7 @@
 # Archx-Dataset — State-of-the-Art Architecture (Category-Sharded, Machine-Verified)
 ## How the dataset is configured so thousands of samples can be built in parallel, each at the right depth
 
-Status: Draft v1 · 2026-11-26, wiring status updated 2026-12-02 · Branch `arena/b91f5e74-archx-dataset`
+Status: Draft v1 · 2026-11-26, wiring status updated 2026-12-02 · Branch `main`
 Companion docs: `verified-python-dataset-standard.md` (quality bar), `machine-verified-general-corpus.md` (machine-only verification).
 
 ---
