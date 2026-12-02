@@ -34,12 +34,14 @@ jobs:
           python-version: "3.12"
       - name: Install deps
         run: pip install "fastapi>=0.115" "uvicorn[standard]>=0.30" "pydantic>=2.7" httpx
-      - name: Detailed test (11/11 required)
+      - name: Detailed test (13/13 required)
         run: python space/tests/detailed_test.py
       - name: End-to-end test
         run: python space/tests/e2e_test.py
       - name: Heartbeat test
         run: python space/tests/heartbeat_test.py
+      - name: Languages test (runtime inference + runner ID reservation)
+        run: python space/tests/languages_test.py
 
   deploy:
     needs: test

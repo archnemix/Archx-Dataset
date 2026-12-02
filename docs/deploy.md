@@ -4,6 +4,10 @@ Everything you need to wipe/reset every credential and deploy from zero. Do the
 steps **in order**. Total new secrets/variables: **4 GitHub secrets, 2 GitHub
 variables, 2 Space secrets** — and Cloudflare needs **nothing** (quick tunnels).
 
+Runner ID reservation (permanent per ID): **linux 1–20, macOS 21–40, Windows 41–50**.
+Production runners use linux `1`, macOS `21`, Windows `41`; the relay rejects any other
+OS/ID pairing with 422.
+
 > After this reset there are no usable legacy credentials anywhere: the repo no
 > longer reads `GITHUB_SHARED_SECRET`, `DESKTOP_API_KEY`, `RELAY_RUNNER_KEY`,
 > `RELAY_CLIENT_KEY`, or `ARCHX_PERSIST_TOKEN` — the files that did are deleted.
@@ -73,9 +77,13 @@ Nothing reads them anymore.
 
 ## 4. Deploy the relay code
 
-Merge this branch to `main` (or run **Actions → deploy-space-relay → Run workflow**
-from this branch once it's on the default branch). The workflow clones the Space
-repo, wipes it, copies `space/` over, and pushes. The Space rebuilds (~2–4 min).
+Merging this branch to `main` deploys automatically: `space_deploy.yml` triggers on
+changes to `space/**` or itself, runs the three relay test suites plus the languages
+suite, then publishes `space/` to the Space **keyless** via Trusted Publishers
+(no `HF_SPACES_TOKEN` involved). Manual deploy remains available via
+**Actions → space-deploy → Run workflow** from the branch. The legacy
+`deploy_space.yml` (manual, needs `HF_SPACES_TOKEN` in the `api-relay` account) is
+unchanged and is only a fallback. The Space rebuilds (~2–4 min).
 
 ## 5. Verify the deployment (4 curls)
 
@@ -99,7 +107,7 @@ curl -s -H "Authorization: Bearer $AGENT_API_KEY" \
 #    expect: {"uptime_seconds":…,"schema":4,"totals":{…},"workers":[],"retention_seconds":10800}
 ```
 
-## 6. Pilot runner + smoke batch
+## 6. Pilot runner + smoke batch + upload-lane pilot
 
 1. **Actions → runner-linux → Run workflow**. In the log you should see, in order:
    `cloudflare quick tunnel established: https://....trycloudflare.com` →
@@ -108,12 +116,14 @@ curl -s -H "Authorization: Bearer $AGENT_API_KEY" \
    ```bash
    curl -s -H "Authorization: Bearer $AGENT_API_KEY" $RELAY_URL/desktop/status
    # workers: [{worker_id: 1, status: "idle", ...}]  ← url intentionally hidden
+   # (IDs are reserved: linux 1-20, macOS 21-40, Windows 41-50 — the relay 422s anything else)
    ```
-3. Submit a smoke batch (one trivial linux cell):
+3. Submit a smoke batch (one trivial linux cell — note `runtime` may be omitted and
+   is inferred from `.py`):
    ```bash
    curl -s -X POST $RELAY_URL/desktop/batch -H "Authorization: Bearer $AGENT_API_KEY" \
      -H "Content-Type: application/json" \
-     -d '{"jobs":[{"platform":"linux","runtime":"python-3.12","files":{"main.py":"print(\"smoke-ok\")"},"entry_point":"python main.py","timeout":120}]}'
+     -d '{"jobs":[{"platform":"linux","files":{"main.py":"print(\"smoke-ok\")"},"entry_point":"python main.py","timeout":120}]}'
    ```
    Wait ~1–2 minutes (pip venv copy + execution), then:
    ```bash
@@ -123,8 +133,47 @@ curl -s -H "Authorization: Bearer $AGENT_API_KEY" \
    Note: while the runner works through queued cells, pushed jobs arrive within
    seconds — there is nothing to poll except the batch result itself.
 4. Let the pilot batch (and its artifacts) expire naturally (3 h TTL) or consume them.
-5. First real work: merge a category manifest with `control/upload_request.json`
-   only after a runner pilot is green — the `upload_verified` lane is unchanged.
+
+### 6a. Upload-lane pilot (`upload_verified.yml`)
+
+What it does: reads a **content-free** request file `control/upload_request.json`
+committed to the branch, scrubs it, mirrors the staged batch under `staging/` into the
+private bucket `ARCHNEMIX_BUCKET` via `tools/sync/hf_sync.py` (SHA-256 streaming, hard
+caps: 2 GiB, 2000 files, allowed extensions only), scrubs the receipt, and commits a
+**content-free** `receipts/<run_id>.json` back to the branch. It never executes job
+code and never writes sample content into Git.
+
+Why you probably have to run it yourself: the repo (and this branch) contains **no
+legitimate staged dataset content** — `staging/` is git-ignored by rule — and the upload
+lane needs two repo secrets only you control: `HF_TOKEN` (write to the Archnemix bucket
+only) and `ARCHNEMIX_BUCKET` (`archnemix/<bucket>`). Until a real verified batch exists
+in staging, a "pilot" with fabricated samples would put fake data in the private bucket.
+
+Run it like this, when (and only when) a real verified batch is staged:
+
+1. Produce a verified batch and place it under `staging/<category>/<batch_id>/`
+   (the pipeline output — e.g. `staging/code.bug_solving/batch_20261202_0001/` with
+   `.jsonl/.parquet/.json/.gz/.txt/.md` files). `staging/` never enters Git.
+2. Commit a content-free request:
+   `git add control/upload_request.json && git commit -m "control: upload request <run_id>" && git push`
+   with `{"run_id": "<6–81 chars [A-Za-z0-9._-]>", "category": "<category>",
+   "batch_dir": "<staging/…-relative path>", "hf_path": "archnemix/<bucket>/<dest>"}`
+   (schema enforced by `tools/sync/hf_sync.py`; mismatch fails the run closed).
+3. The push triggers `upload_verified.yml`. Watch: the log prints
+   counts/hashes only. On success a `receipts/<run_id>.json` is committed to the
+   branch (that is the only commit the lane makes).
+4. Verify: check the workflow run is green and `receipts/<run_id>.json` shows the
+   expected `files`/`bytes`/`sha256` entries with no content fields; then (optionally)
+   spot-check the bucket path with the HF CLI from a machine holding `HF_TOKEN`.
+5. If it fails: read the failing step — `scrub` (request file carries content or an
+   unexpected key), `hf_sync` (caps/extensions/path/run_id validation), or `receipt push`.
+   Nothing is uploaded before all validations pass, and a failed upload leaves no
+   partial state in the bucket (the upload is a single staged mirror; the receipt is
+   written last).
+
+If you'd rather have me run it: I can push a **dry-run-style request** only with your
+caller-supplied staging batch and your go-ahead, using the same workflow — but I will
+not fabricate a dataset batch to satisfy the lane.
 
 ## 7. If something breaks
 

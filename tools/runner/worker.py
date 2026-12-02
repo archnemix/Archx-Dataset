@@ -13,14 +13,24 @@ Env:
   RELAY_URL               e.g. https://<space>.hf.space/dataset_verification
   RUNNER_API_KEY          shared secret (Space secret RUNNER_API_KEY); also gates the
                           runner's own /job and /shutdown intake
-  RUNNER_ID               int (linux 1-2, windows 4, macos 5)
+  RUNNER_ID               int — fixed ranges: linux 1-20, macos 21-40, windows 41-50.
+                           The relay rejects any id outside these ranges or an id
+                           paired with the wrong OS.
   RUNNER_OS               linux | windows | macos
   GITHUB_RUN_ID           set by Actions; otherwise a random suffix is used
   RUNNER_LIFETIME_SECONDS default 20400 (5h40m < 6h GitHub hard limit)
   RUNTIME_TAGS            informational; runner attempts what it can, reports
                           not_applicable for unsupported cells
   MAX_CONCURRENT_JOBS     default 4 (windows/macos workflows pass their own)
-  BASE_VENV_DIR           base venvs to copy per job (linux/macos: /opt/venvs)
+  BASE_VENV_DIR           base venvs to copy per job (linux/macos: /opt/venvs).
+                           Each runner pre-builds >=5 disposable base environments
+                           (python 3.10..3.14); every cell gets its own recreatable
+                           copy. Steps of a cell share ONE environment; files that
+                           need different environments belong in different cells.
+                           Dependencies (`dependencies: [...]`) are installed per cell:
+                           pip (python), npm (node), go get (go), cargo add (rust);
+                           java/dotnet/swift/kotlin resolve through the project's
+                           build file (pom.xml / build.gradle / *.csproj / Package.swift).
   RUNNER_PORT             local intake port (default 8788)
   CLOUDFLARED_BIN         path/name of the cloudflared binary (default "cloudflared")
   RUNNER_LOCAL_URL        DEV ONLY: skip cloudflared and register this URL directly
@@ -225,26 +235,69 @@ def upload_artifacts(workdir: Path, job):
                      "sha256": meta["sha256"]})
     return refs
 
+def install_deps(deps, runtime, workdir, venv):
+    """Install user-supplied libraries inside the cell. Returns (ok, note).
+
+    pip (python) / npm (node) / go get (go) / cargo add (rust). java, dotnet,
+    swift and kotlin resolve dependencies through the project's build file with
+    network access; there is no unambiguous one-line installer for them, so we
+    return ok with a note rather than silently dropping or hard-failing.
+    """
+    if not deps:
+        return True, ""
+    try:
+        if "python" in runtime:
+            if venv is None:
+                return False, "venv unavailable"
+            r = subprocess.run([str(venv_python(venv)), "-m", "pip", "install", "-q", *deps],
+                               capture_output=True, timeout=600)
+            return (r.returncode == 0), truncate(r.stderr)
+        if runtime.startswith("node"):
+            if not (workdir / "package.json").exists():
+                subprocess.run(["npm", "init", "-y"], cwd=workdir,
+                               capture_output=True, timeout=120)
+            r = subprocess.run(["npm", "install", "--no-fund", "--no-audit", "--no-save", *deps],
+                               cwd=workdir, capture_output=True, timeout=600)
+            return (r.returncode == 0), truncate(r.stderr)
+        if runtime.startswith("go"):
+            if not (workdir / "go.mod").exists():
+                subprocess.run(["go", "mod", "init", "archxcell"], cwd=workdir,
+                               capture_output=True, timeout=120)
+            r = subprocess.run(["go", "get", *deps], cwd=workdir,
+                               capture_output=True, timeout=600)
+            return (r.returncode == 0), truncate(r.stderr)
+        if runtime.startswith("rust"):
+            if not (workdir / "Cargo.toml").exists():
+                subprocess.run(["cargo", "init", "--bin", "--name", "cell"], cwd=workdir,
+                               capture_output=True, timeout=120)
+            r = subprocess.run(["cargo", "add", *deps], cwd=workdir,
+                               capture_output=True, timeout=600)
+            return (r.returncode == 0), truncate(r.stderr)
+        return True, (f"note: dependencies for {runtime} resolve through the project's "
+                      f"build file (pom.xml / build.gradle / *.csproj / Package.swift)")
+    except subprocess.TimeoutExpired:
+        return False, "dependency install timed out (600s)"
+
+
 def run_step(step, workdir, venv, runtime, job):
     argv = shlex.split(step["entry_point"], posix=(RUNNER_OS != "windows"))
     if venv and argv and os.path.basename(argv[0]) in ("python", "python3"):
         argv[0] = str(venv_python(venv))
     deps = step.get("dependencies") or []
-    if deps and "python" in runtime:
-        if venv is None:
-            return {"name": step["name"], "stdout": "", "stderr": "venv unavailable",
+    dep_note = ""
+    if deps:
+        ok, note = install_deps(deps, runtime, workdir, venv)
+        if not ok:
+            return {"name": step["name"], "stdout": "", "stderr": note,
                     "exit_code": 1, "timed_out": False, "category": "dependency_install_failed"}
-        r = subprocess.run([str(venv_python(venv)), "-m", "pip", "install", "-q", *deps],
-                           capture_output=True, timeout=600)
-        if r.returncode != 0:
-            return {"name": step["name"], "stdout": "", "stderr": truncate(r.stderr),
-                    "exit_code": r.returncode, "timed_out": False, "category": "dependency_install_failed"}
+        dep_note = note + ("\n" if note else "")
     try:
         r = subprocess.run(argv, cwd=workdir, capture_output=True,
                            timeout=float(step.get("timeout", job.get("timeout", 60))),
                            env=child_env(),
                            input=(job.get("stdin") or "").encode() or None)
-        return {"name": step["name"], "stdout": truncate(r.stdout), "stderr": truncate(r.stderr),
+        return {"name": step["name"], "stdout": truncate(r.stdout),
+                "stderr": dep_note + truncate(r.stderr),
                 "exit_code": r.returncode, "timed_out": False,
                 "category": "success" if r.returncode == 0 else "checker_error"}
     except subprocess.TimeoutExpired as e:
@@ -265,11 +318,15 @@ def execute_cell(job):
             dest.write_text(content)
 
         venv = make_venv(workdir, runtime) if runtime.startswith("python-") else None
-        if job.get("dependencies") and "python" in runtime:
-            step_res = run_step({"name": "install", "entry_point": "echo deps",
-                                 "dependencies": job["dependencies"]},
-                                workdir, venv, runtime, job)
-            if step_res.get("category") == "dependency_install_failed":
+        if job.get("dependencies"):
+            ok, note = install_deps(job["dependencies"], runtime, workdir, venv)
+            if not ok:
+                step_res = {"name": "install", "stdout": "", "stderr": note,
+                            "exit_code": 1, "timed_out": False,
+                            "category": "dependency_install_failed"}
+            else:
+                step_res = None
+            if step_res is not None:
                 return {"job_id": job["job_id"], "exit_code": 1, "timed_out": False,
                         "category": "dependency_install_failed", "steps": [step_res],
                         "filesystem_state": None, "artifacts": [],

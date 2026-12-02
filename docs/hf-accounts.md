@@ -3,7 +3,7 @@
 | Account | Bucket/Space | Token | Stored where | Used by |
 |---|---|---|---|---|
 | **Archnemix** (dataset account) | `Archnemix/Archx-Dataset` (private bucket — the actual dataset) | `HF_TOKEN` (fine-grained, write to that bucket only) | GitHub secret for `upload_verified` only | `upload_verified.yml` |
-| **api-relay** (relay account) | Space `api-relay/api_relay` | `HF_SPACES_TOKEN` (fine-grained, write to that space repo only) | GitHub secret for `deploy_space.yml` only | space deploys |
+| **api-relay** (relay account) | Space `api-relay/api_relay` | `HF_SPACES_TOKEN` (fine-grained, write to that space repo only) | GitHub secret for the legacy manual `deploy_space.yml` only — live deploys via `space_deploy.yml` are keyless OIDC and need no token | space deploys (manual fallback) |
 | — | — | `RUNNER_API_KEY` | Space **and** GitHub secrets (same value) | runners ↔ relay; also the relay→runner bearer for job pushes |
 | — | — | `AGENT_API_KEY` | Space **and** GitHub secrets (same value) | agents ↔ relay |
 

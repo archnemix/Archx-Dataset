@@ -292,7 +292,7 @@ def main():
     print("4. duplicate /job delivery -> exactly-once execution")
     counter_file = Path("/tmp/relay_detailed_dupe_counter.txt")
     counter_file.unlink(missing_ok=True)
-    dupe_worker = start_worker("dupe", 51, "linux", DUPE_PORT, max_concurrent="1")
+    dupe_worker = start_worker("dupe", 17, "linux", DUPE_PORT, max_concurrent="1")
     workers.append(("dupe", dupe_worker, 51, DUPE_PORT))
     try:
         time.sleep(2.0)   # let the worker register and open its intake
@@ -330,7 +330,7 @@ def main():
         dupe_worker.wait(timeout=20)
     except Exception:
         dupe_worker.kill()
-    retire(51, f"http://127.0.0.1:{DUPE_PORT}")
+    retire(17, f"http://127.0.0.1:{DUPE_PORT}")
     counter_file.unlink(missing_ok=True)
 
     # ---------- 5 & 6. duplicate /worker/result and /worker/artifact ----------
@@ -346,7 +346,7 @@ def main():
     bh_dupe2 = BlackHole(DUPE2_BH_PORT)
     try:
         req("POST", "/worker/register",
-            {"worker_id": 91, "url": "http://127.0.0.1:9",
+            {"worker_id": 19, "url": "http://127.0.0.1:9",
              "urls": ["http://127.0.0.1:9", f"http://127.0.0.1:{DUPE2_BH_PORT}"],
              "environment": {"platform": "linux", "os_version": "ubuntu",
                              "runtimes": ["python-3.12"], "max_concurrent_jobs": 1}},
@@ -358,7 +358,7 @@ def main():
                        "steps": [{"name": "run", "stdout": "dupe2-ok", "stderr": "",
                                   "exit_code": 0, "timed_out": False}],
                        "filesystem_state": None, "artifacts": []}
-        q = f"worker_id=91&url=http://127.0.0.1:{DUPE2_BH_PORT}"
+        q = f"worker_id=19&url=http://127.0.0.1:{DUPE2_BH_PORT}"
         first = req("POST", "/worker/result", result_body, key="runner-key", query=q)
         second = req("POST", "/worker/result", result_body, key="runner-key", query=q)
         assert first["status"] == "recorded", first
@@ -387,7 +387,7 @@ def main():
         fail.append(("duplicate /worker/result + /worker/artifact", e))
         print(f"  FAIL  duplicate result/artifact: {e}")
     bh_dupe2.stop()
-    retire(91, "http://127.0.0.1:9")
+    retire(19, "http://127.0.0.1:9")
 
     # ---------- 5b. mixed-case platform registration matches lowercase cells ----------
     print("5b. mixed-case platform ('Linux') registration matches lowercase cells")
@@ -401,7 +401,7 @@ def main():
     bh_mc = BlackHole(MIXEDCASE_BH_PORT)
     try:
         req("POST", "/worker/register",
-            {"worker_id": 95, "url": f"http://127.0.0.1:{MIXEDCASE_BH_PORT}",
+            {"worker_id": 20, "url": f"http://127.0.0.1:{MIXEDCASE_BH_PORT}",
              "environment": {"platform": "Linux", "os_version": "ubuntu-test",
                              "runtimes": ["python-3.12"], "max_concurrent_jobs": 1}},
             key="runner-key")
@@ -413,7 +413,7 @@ def main():
         fail.append(("mixed-case platform registration", e))
         print(f"  FAIL  mixed-case platform registration: {e}")
     bh_mc.stop()
-    retire(95, f"http://127.0.0.1:{MIXEDCASE_BH_PORT}")
+    retire(20, f"http://127.0.0.1:{MIXEDCASE_BH_PORT}")
 
     # ---------- 7. SURGE: 10 cells, 3 real workers x 1 slot ----------
     print("7. surge: 10 cells, 3 workers x 1 slot")
@@ -432,9 +432,9 @@ def main():
     }
     req("POST", "/desktop/batch", surge)
     surge_workers = []
-    for i, (name, wid, port) in enumerate([("surge1", 61, SURGE1_PORT),
-                                           ("surge2", 62, SURGE2_PORT),
-                                           ("surge3", 63, SURGE3_PORT)]):
+    for i, (name, wid, port) in enumerate([("surge1", 3, SURGE1_PORT),
+                                           ("surge2", 4, SURGE2_PORT),
+                                           ("surge3", 5, SURGE3_PORT)]):
         w = start_worker(name, wid, "linux", port, tags="python-3.12", max_concurrent="1")
         surge_workers.append(w)
         workers.append((name, w, wid, port))
@@ -468,7 +468,7 @@ def main():
                 w.wait(timeout=20)
             except Exception:
                 w.kill()
-        for i, wid, port in [(0, 61, SURGE1_PORT), (1, 62, SURGE2_PORT), (2, 63, SURGE3_PORT)]:
+        for i, wid, port in [(0, 3, SURGE1_PORT), (1, 4, SURGE2_PORT), (2, 5, SURGE3_PORT)]:
             retire(wid, f"http://127.0.0.1:{port}")
 
     # ---------- 8. mid-work SIGKILL -> claim expiry -> requeue -> completed ----------
@@ -483,7 +483,7 @@ def main():
                              "stdin_cases": ["victim\n"]}}],
     }
     req("POST", "/desktop/batch", kill_batch)
-    kill_worker = start_worker("kill", 71, "linux", KILL_PORT, max_concurrent="1")
+    kill_worker = start_worker("kill", 6, "linux", KILL_PORT, max_concurrent="1")
     workers.append(("kill", kill_worker, 71, KILL_PORT))
     try:
         wait_for(lambda: cell_row("batch_detail_kill")["status"] == "claimed",
@@ -493,7 +493,7 @@ def main():
         print("   [kill] worker SIGKILLed while cell claimed; waiting for claim expiry + requeue")
         wait_for(lambda: cell_row("batch_detail_kill")["status"] == "queued",
                  90, "claimed cell requeued after claim_deadline", interval=1.0)
-        completer = start_worker("complete", 72, "linux", COMPLETE_PORT, max_concurrent="1")
+        completer = start_worker("complete", 7, "linux", COMPLETE_PORT, max_concurrent="1")
         workers.append(("complete", completer, 72, COMPLETE_PORT))
         try:
             wait_for(lambda: cell_row("batch_detail_kill")["status"] == "complete",
@@ -511,12 +511,12 @@ def main():
                 completer.wait(timeout=20)
             except Exception:
                 completer.kill()
-            retire(72, f"http://127.0.0.1:{COMPLETE_PORT}")
+            retire(7, f"http://127.0.0.1:{COMPLETE_PORT}")
     except Exception as e:
         fail.append(("kill -> expire -> requeue -> complete", e))
         print(f"  FAIL  kill/requeue: {e}")
     kill_worker.terminate()   # already dead; no-op
-    retire(71, f"http://127.0.0.1:{KILL_PORT}")
+    retire(6, f"http://127.0.0.1:{KILL_PORT}")
     try:
         req("GET", "/desktop/batch/batch_detail_kill", query="consume=true")
     except Exception:
@@ -527,12 +527,12 @@ def main():
     bh_sup = BlackHole(SUPERSEDE_BH_PORT)
     try:
         req("POST", "/worker/register",
-            {"worker_id": 77, "url": f"http://127.0.0.1:{SUPERSEDE_BH_PORT}",
+            {"worker_id": 9, "url": f"http://127.0.0.1:{SUPERSEDE_BH_PORT}",
              "environment": {"platform": "linux", "os_version": "ubuntu",
                              "runtimes": ["python-3.12"], "max_concurrent_jobs": 1}},
             key="runner-key")
         req("POST", "/worker/register",
-            {"worker_id": 77, "url": "http://127.0.0.1:9",
+            {"worker_id": 9, "url": "http://127.0.0.1:9",
              "environment": {"platform": "linux", "os_version": "ubuntu",
                              "runtimes": ["python-3.12"], "max_concurrent_jobs": 1}},
             key="runner-key")
@@ -544,7 +544,7 @@ def main():
         fail.append(("supersede /shutdown", e))
         print(f"  FAIL  supersede: {e}")
     bh_sup.stop()
-    retire(77, "http://127.0.0.1:9")
+    retire(9, "http://127.0.0.1:9")
 
     # ---------- 10. /worker/done releases the claim; another worker completes it ----------
     print("10. /worker/done releases claimed cell -> another worker completes it")
@@ -564,13 +564,13 @@ def main():
                              "stdin_cases": ["release-me\n"]}}],
     }
     req("POST", "/desktop/batch", done_batch)
-    done_worker = start_worker("done", 81, "linux", DONE_PORT, max_concurrent="1")
+    done_worker = start_worker("done", 8, "linux", DONE_PORT, max_concurrent="1")
     workers.append(("done", done_worker, 81, DONE_PORT))
     try:
         wait_for(lambda: cell_row("batch_detail_done")["status"] == "claimed",
                  60, "done-batch cell claimed by first worker", interval=0.5)
         released = req("POST", "/worker/done",
-                       {"worker_id": 81, "url": f"http://127.0.0.1:{DONE_PORT}"},
+                       {"worker_id": 8, "url": f"http://127.0.0.1:{DONE_PORT}"},
                        key="runner-key")
         released_ids = released.get("released_job_ids", [])
         assert released_ids, f"/worker/done released nothing: {released}"
@@ -581,7 +581,7 @@ def main():
             done_worker.kill()
         wait_for(lambda: cell_row("batch_detail_done")["status"] == "queued",
                  15, "released cell returns to queued", interval=0.5)
-        after_done = start_worker("after_done", 82, "linux", AFTER_DONE_PORT, max_concurrent="1")
+        after_done = start_worker("after_done", 18, "linux", AFTER_DONE_PORT, max_concurrent="1")
         workers.append(("after_done", after_done, 82, AFTER_DONE_PORT))
         try:
             wait_for(lambda: cell_row("batch_detail_done")["status"] == "complete",
@@ -599,11 +599,11 @@ def main():
                 after_done.wait(timeout=20)
             except Exception:
                 after_done.kill()
-            retire(82, f"http://127.0.0.1:{AFTER_DONE_PORT}")
+            retire(18, f"http://127.0.0.1:{AFTER_DONE_PORT}")
     except Exception as e:
         fail.append(("/worker/done release", e))
         print(f"  FAIL  /worker/done: {e}")
-    retire(81, f"http://127.0.0.1:{DONE_PORT}")
+    retire(8, f"http://127.0.0.1:{DONE_PORT}")
     try:
         req("GET", "/desktop/batch/batch_detail_done", query="consume=true")
     except Exception:

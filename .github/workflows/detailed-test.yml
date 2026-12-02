@@ -43,6 +43,8 @@ jobs:
           python space/tests/e2e_test.py 2>&1 | tee -a "$LOG" || RC=1
           echo "=== heartbeat_test.py ===" | tee -a "$LOG"
           python space/tests/heartbeat_test.py 2>&1 | tee -a "$LOG" || RC=1
+          echo "=== languages_test.py (runtime inference + runner ID reservation) ===" | tee -a "$LOG"
+          python space/tests/languages_test.py 2>&1 | tee -a "$LOG" || RC=1
           echo "=== detailed_test.py (edge cases + 10-cell / 3-worker surge) ===" | tee -a "$LOG"
           python space/tests/detailed_test.py 2>&1 | tee -a "$LOG" || RC=1
           echo "=== RESULT rc=$RC ===" | tee -a "$LOG"

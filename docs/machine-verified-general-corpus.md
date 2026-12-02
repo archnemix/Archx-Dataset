@@ -3,6 +3,12 @@
 
 Status: Draft v1 · 2026-11-26 · Companion to `verified-python-dataset-standard.md`
 
+> Toolchain reality (2026-12-02): the runners wire Python 3.10–3.14, Node 22, Java 21,
+> .NET 6/8, Rust, Go, Swift, Kotlin, Ruby, PHP on all three OSes (C/C++ on Linux+macOS) —
+> see `sota-dataset-architecture.md` §toolchain-wiring for the authoritative list and the
+> not-yet-wired set. The language list below is the full design space, not a claim that
+> every named toolchain is built today.
+
 The scenario: a general-purpose dataset (not tied to one category) containing code and
 many programming languages plus general textual knowledge. The verifier is an AI with
 (a) web search, (b) strict rules, (c) a real execution machine running on three

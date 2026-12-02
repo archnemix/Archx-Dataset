@@ -30,7 +30,8 @@ class JobMatrix(BaseModel):
 class JobSubmission(BaseModel):
     job_id: Optional[str] = None
     platform: str                                          # base platform (used if matrix.platforms empty)
-    runtime: str                                           # base runtime tag (used if matrix.runtimes empty)
+    runtime: Optional[str] = None                          # base runtime tag; omit and the relay
+                                                         # infers it from file extensions
     files: Dict[str, str] = Field(default_factory=dict)    # base files {relpath: text}
     files_variants: Dict[str, Dict[str, str]] = Field(default_factory=dict)  # platform -> overlay files
     entry_point: Optional[str] = None                      # single-step compat

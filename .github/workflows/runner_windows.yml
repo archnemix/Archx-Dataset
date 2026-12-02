@@ -31,6 +31,7 @@ jobs:
             3.11
             3.12
             3.13
+            3.14
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -41,6 +42,30 @@ jobs:
           dotnet-version: |
             6.0.x
             8.0.x
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+      - uses: swift-actions/setup-swift@v2
+        with:
+          swift-version: "6.0.3"
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          coverage: none
+          tools: none
+
+      - name: Install Kotlin (2.1.10, JetBrains)
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP "kotlin-compiler.zip"
+          Invoke-WebRequest -Uri "https://github.com/JetBrains/kotlin/releases/download/v2.1.10/kotlin-compiler-2.1.10.zip" -OutFile $zip
+          Expand-Archive -Path $zip -DestinationPath C:\ -Force
+          echo "C:\kotlinc\bin" >> $env:GITHUB_PATH
+          & C:\kotlinc\bin\kotlinc -version
 
       - name: Install cloudflared (pinned 2026.11.2)
         shell: pwsh
@@ -56,7 +81,7 @@ jobs:
       - name: Build base venvs
         run: |
           New-Item -ItemType Directory -Force -Path C:\venvs | Out-Null
-          foreach ($V in @('3.10','3.11','3.12','3.13')) {
+          foreach ($V in @('3.10','3.11','3.12','3.13','3.14')) {
             "python$($V.Replace('.',''))" 2>$null
             try { & py "-$($V)" -m venv --copies "C:\venvs\venv-$V" } catch { & python -m venv --copies "C:\venvs\venv-$V" }
           }
@@ -65,14 +90,14 @@ jobs:
         env:
           RELAY_URL: ${{ vars.RELAY_URL || secrets.RELAY_URL }}
           RUNNER_API_KEY: ${{ secrets.RUNNER_API_KEY }}
-          RUNNER_ID: "4"
+          RUNNER_ID: "41"
           RUNNER_OS: windows
           RUNNER_OS_VERSION: windows-latest
           RUNNER_MODE: hybrid
           RUNNER_TUNNELS: "3"
           RUNNER_POLL_SECONDS: "60"
 
-          RUNTIME_TAGS: python-3.10,python-3.11,python-3.12,python-3.13,node-22,java-21,dotnet-6,dotnet-8
+          RUNTIME_TAGS: python-3.10,python-3.11,python-3.12,python-3.13,python-3.14,node-22,java-21,dotnet-6,dotnet-8,rust-stable,go-1.23,swift-6,kotlin-2,ruby-3.3,php-8.3
           MAX_CONCURRENT_JOBS: "3"
           RUNNER_LIFETIME_SECONDS: "20400"
           RUNNER_IDLE_TIMEOUT_SECONDS: "600"

@@ -34,6 +34,29 @@ from fastapi.responses import FileResponse
 
 from .models import ResultObject, WorkerRegisterRequest
 from .store import Store, push_shutdown
+from .languages import infer_runtime
+import os
+
+# Optional default runtime tag used when a job omits `runtime` and inference
+# from file extensions cannot decide (e.g. extensionless/mixed files).
+# Deliberately NOT hardwired: with no DEFAULT_RUNTIME set the relay rejects the
+# job with 422 instead of silently executing it as the wrong language.
+DEFAULT_RUNTIME = os.getenv("DEFAULT_RUNTIME", "").strip().lower() or None
+
+# Runner id ranges, fixed by owner decision: 1-20 linux, 21-40 macOS, 41-50 windows.
+# A runner with an out-of-range id or an id pointing at the wrong OS is rejected —
+# the relay refuses to schedule work to a runner it cannot identify.
+_ID_RANGES = [(1, 20, "linux"), (21, 40, "macos"), (41, 50, "windows")]
+
+def _id_range_error(worker_id: int, platform: str) -> str | None:
+    plat = str(platform or "").lower()
+    for lo, hi, expected in _ID_RANGES:
+        if lo <= worker_id <= hi:
+            if plat != expected:
+                return f"worker_id {worker_id} is reserved for {expected} runners (range {lo}-{hi})"
+            return None
+    return (f"worker_id {worker_id} is outside the supported runner ranges "
+            f"(linux 1-20, macos 21-40, windows 41-50)")
 import os as _os
 
 router = APIRouter()
@@ -85,6 +108,21 @@ def desktop_submit_batch(body: dict):
         batch = BatchSubmission(**body)
     except Exception as e:
         raise HTTPException(status_code=422, detail=str(e))
+    for job in batch.jobs:
+        if job.runtime and str(job.runtime).strip():
+            job.runtime = str(job.runtime).strip().lower()
+            continue
+        inferred, detail = infer_runtime(job.files, job.files_variants)
+        if not inferred:
+            if DEFAULT_RUNTIME:
+                job.runtime = DEFAULT_RUNTIME
+                continue
+            raise HTTPException(
+                status_code=422,
+                detail=(f"job {job.job_id or '?'} has no runtime and none could be inferred "
+                       f"from file extensions: {detail}; set 'runtime' explicitly or configure "
+                       f"DEFAULT_RUNTIME on the relay"))
+        job.runtime = inferred
     try:
         return store.submit_batch(batch)
     except ValueError as e:
@@ -133,6 +171,9 @@ def desktop_debug_clear():
 
 @router.post("/worker/register", dependencies=[Depends(worker_auth)])
 def worker_register(body: WorkerRegisterRequest):
+    id_err = _id_range_error(body.worker_id, (body.environment.platform if body.environment else ""))
+    if id_err:
+        raise HTTPException(status_code=422, detail=id_err)
     url = body.url.strip()
     err = _check_push_url(url)
     if err:

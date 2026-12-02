@@ -27,9 +27,11 @@ main ──► agent/<name>/<category>      (agent creates branch)
 ## Why per-branch actions stay safe
 - Branch workflows (`agent-gate`) have `contents: read`, no secrets beyond GITHUB_TOKEN,
   no HF keys — worst case a poisoned manifest fails validation.
-- `upload_verified` and `deploy_space` run only on `main` (`paths:` + environment
-  protection if you add one), so agent branches can never exfiltrate or overwrite
-  the bucket/Space.
+- `upload_verified` runs only on changes to `control/upload_request.json` (push to
+  the working branch or `main`) and `space_deploy` only on `space/**` changes (keyless
+  via Trusted Publishers) — both gated by their own path filters and environment
+  protection if you add one, so agent branches can never exfiltrate or overwrite
+  the bucket/Space. The legacy `deploy_space.yml` is `workflow_dispatch`-only.
 - The 5-runner budget is untouched: branch pushes use 1 short job each
   (`cancel-in-progress: true` per branch).
 

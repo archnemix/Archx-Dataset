@@ -44,6 +44,7 @@ jobs:
             3.11
             3.12
             3.13
+            3.14
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -55,6 +56,28 @@ jobs:
             6.0.x
             8.0.x
       - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+      - uses: swift-actions/setup-swift@v2
+        with:
+          swift-version: "6.0.3"
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          coverage: none
+          tools: none
+
+      - name: Install Kotlin (2.1.10, JetBrains)
+        run: |
+          curl -fsSL -o /tmp/kotlin-compiler.zip https://github.com/JetBrains/kotlin/releases/download/v2.1.10/kotlin-compiler-2.1.10.zip
+          sudo unzip -q -o /tmp/kotlin-compiler.zip -d /opt
+          sudo ln -sf /opt/kotlinc/bin/kotlinc /usr/local/bin/kotlinc
+          echo "/opt/kotlinc/bin" >> "$GITHUB_PATH"
+          kotlinc -version
 
       - name: Install cloudflared (pinned 2026.11.2)
         run: |
@@ -66,7 +89,7 @@ jobs:
       - name: Build base venvs (copied per job; never pip-installed twice)
         run: |
           sudo mkdir -p /opt/venvs
-          for V in 3.10 3.11 3.12 3.13; do
+          for V in 3.10 3.11 3.12 3.13 3.14; do
             sudo "python${V}" -m venv --copies "/opt/venvs/venv-${V}" || true
             sudo "/opt/venvs/venv-${V}/bin/pip" install -q --upgrade pip 2>/dev/null || true
           done
@@ -83,7 +106,7 @@ jobs:
           RUNNER_TUNNELS: "3"
           RUNNER_POLL_SECONDS: "60"
 
-          RUNTIME_TAGS: python-3.10,python-3.11,python-3.12,python-3.13,node-22,java-21,rust-stable,gcc-14,dotnet-6,dotnet-8,nasm,ffmpeg
+          RUNTIME_TAGS: python-3.10,python-3.11,python-3.12,python-3.13,python-3.14,node-22,java-21,rust-stable,gcc-14,dotnet-6,dotnet-8,nasm,ffmpeg,go-1.23,swift-6,kotlin-2,ruby-3.3,php-8.3
           MAX_CONCURRENT_JOBS: "4"
           RUNNER_LIFETIME_SECONDS: "20400"
           RUNNER_IDLE_TIMEOUT_SECONDS: "600"

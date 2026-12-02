@@ -1,3 +1,1 @@
-detailed-test v1 — bump this file (any change) to auto-trigger the detailed-test workflow
-detailed-test v2 1795978900
-detailed-test v2 1796209226 — full suites on branch code (mixed-case platform regression included)
+detailed-test v3 1796500000 — language inference + runner-ID reservation + multi-ecosystem deps (full suites incl. languages_test)

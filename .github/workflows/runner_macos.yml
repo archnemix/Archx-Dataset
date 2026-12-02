@@ -55,18 +55,44 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: |
+            3.10
             3.11
             3.12
             3.13
+            3.14
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
       - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            6.0.x
+            8.0.x
+
+      - name: Install Go (brew), Kotlin (brew), GCC 14 (brew); Swift ships with Xcode
+        run: |
+          brew install go kotlin gcc@14
+          echo "$(brew --prefix gcc@14)/bin" >> "$GITHUB_PATH"
+          go version
+          kotlinc -version
+          swift --version
+          ls "$(brew --prefix gcc@14)/bin" | head
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          coverage: none
+          tools: none
 
       - name: Build base venvs
         run: |
           sudo mkdir -p /opt/venvs
-          for V in 3.11 3.12 3.13; do
+          for V in 3.10 3.11 3.12 3.13 3.14; do
             sudo "python${V}" -m venv --copies "/opt/venvs/venv-${V}" || true
             sudo "/opt/venvs/venv-${V}/bin/pip" install -q --upgrade pip 2>/dev/null || true
           done
@@ -77,14 +103,14 @@ jobs:
         env:
           RELAY_URL: ${{ vars.RELAY_URL || secrets.RELAY_URL }}
           RUNNER_API_KEY: ${{ secrets.RUNNER_API_KEY }}
-          RUNNER_ID: "5"
+          RUNNER_ID: "21"
           RUNNER_OS: macos
           RUNNER_OS_VERSION: macos-latest
           RUNNER_MODE: hybrid
           RUNNER_TUNNELS: "3"
           RUNNER_POLL_SECONDS: "60"
 
-          RUNTIME_TAGS: python-3.11,python-3.12,python-3.13,node-22,rust-stable,nasm,ffmpeg
+          RUNTIME_TAGS: python-3.10,python-3.11,python-3.12,python-3.13,python-3.14,node-22,java-21,rust-stable,gcc-14,dotnet-6,dotnet-8,nasm,ffmpeg,go-1.23,swift-6,kotlin-2,ruby-3.3,php-8.3
           MAX_CONCURRENT_JOBS: "2"
           RUNNER_LIFETIME_SECONDS: "20400"
           RUNNER_IDLE_TIMEOUT_SECONDS: "300"

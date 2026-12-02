@@ -15,6 +15,20 @@ policies:
   - macOS jobs must justify portability scope; default routing prefers linux
   - no workflow outside these five may consume Actions minutes without owner sign-off
 runtime_tags:
-  linux:   [python-3.12, python-3.11, node-22, java-21, go-1.23, rust-stable, gcc-14, dotnet-8, nasm]
-  windows: [python-3.12, node-22, java-21, dotnet-8]
-  macos:   [python-3.12, node-22, rust-stable]
+  linux:   [python-3.10, python-3.11, python-3.12, python-3.13, python-3.14, node-22,
+            java-21, go-1.23, rust-stable, gcc-14, dotnet-6, dotnet-8, nasm, ffmpeg,
+            swift-6, kotlin-2, ruby-3.3, php-8.3]
+  windows: [python-3.10, python-3.11, python-3.12, python-3.13, python-3.14, node-22,
+            java-21, go-1.23, rust-stable, dotnet-6, dotnet-8,
+            swift-6, kotlin-2, ruby-3.3, php-8.3]
+  macos:   [python-3.10, python-3.11, python-3.12, python-3.13, python-3.14, node-22,
+            java-21, go-1.23, rust-stable, gcc-14, dotnet-6, dotnet-8, nasm, ffmpeg,
+            swift-6, kotlin-2, ruby-3.3, php-8.3]
+# Runner ID reservation (permanent once a runner submits; relay rejects mismatch with 422):
+#   linux 1-20, macos 21-40, windows 41-50. RUNNER_ID is never recycled across OSes.
+# Temporary environments: every cell executes in a fresh temp dir; each runner pre-builds
+# >=5 recreatable Python base venvs (3.10-3.14) and hands each cell a fresh copy. Steps of a
+# cell SHARE one environment; files that need different environments belong in different
+# cells (separate jobs or matrix cells). Dependencies (pip/npm/go get/cargo add; build file
+# for java/dotnet/swift/kotlin) are installed per cell, inside its own environment.
+# Not wired yet: haskell/ghc-9, elixir-1.17, lua-5.4, r-4.4, julia-1.10, sqlite-3.

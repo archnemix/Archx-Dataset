@@ -73,7 +73,8 @@ def boot():
     proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "main:app",
                              "--host", "127.0.0.1", "--port", str(PORT)],
                             cwd=SPACE_DIR, env=ENV,
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                            stdout=open("/tmp/relay_e2e_boot.log", "ab"),
+                            stderr=subprocess.STDOUT)
     for _ in range(60):
         try:
             urllib.request.urlopen(f"http://127.0.0.1:{PORT}/dataset_verification/health", timeout=1)
@@ -236,7 +237,7 @@ def main():
         # ---- windows cells: black-hole claims by push; test reports results over HTTP ----
         bh_win = BlackHole(BH_WIN_PORT)
         req("POST", "/worker/register",
-            {"worker_id": 9, "url": f"http://127.0.0.1:{BH_WIN_PORT}",
+            {"worker_id": 41, "url": f"http://127.0.0.1:{BH_WIN_PORT}",
              "environment": {"platform": "windows", "os_version": "windows-latest",
                              "runtimes": ["python-3.11", "python-3.12"], "max_concurrent_jobs": 4}},
             key="runner-key")
@@ -253,7 +254,7 @@ def main():
                                 "exit_code": 0, "timed_out": False}],
                      "filesystem_state": None, "artifacts": []},
                     key="runner-key",
-                    query=f"worker_id=9&url=http://127.0.0.1:{BH_WIN_PORT}")
+                    query=f"worker_id=41&url=http://127.0.0.1:{BH_WIN_PORT}")
         fin = req("GET", "/desktop/batch/batch_v4_e2e0001", query="consume=true")
         assert fin["status"] == "complete" and fin["remaining"] == 0
         bh_win.stop()
@@ -266,6 +267,8 @@ def main():
             worker1.wait(timeout=30)
         except subprocess.TimeoutExpired:
             worker1.kill()
+        req("POST", "/worker/done",
+            {"worker_id": 1, "url": f"http://127.0.0.1:{LINUX_PORT}"}, key="runner-key")
         crash = {
             "batch_id": "batch_v4_crash",
             "jobs": [{"job_id": "job_crash1", "platform": "linux", "runtime": "python-3.12",
@@ -287,6 +290,9 @@ def main():
         proc = boot()
         wait_for(lambda: req("GET", "/desktop/batch/batch_v4_crash")["results"][0]["status"] == "queued",
                  30, "crash cell requeued after reboot", interval=1.0)
+        # worker 10's black-hole is dead; retire it so later linux pushes skip it
+        req("POST", "/worker/done",
+            {"worker_id": 10, "url": f"http://127.0.0.1:{BH_CRASH_PORT}"}, key="runner-key")
         worker2 = start_worker("linux2", 11, "linux", LINUX2_PORT, tags="python-3.12")
         try:
             wait_for(lambda: req("GET", "/desktop/batch/batch_v4_crash")["status"] == "complete",
@@ -294,22 +300,30 @@ def main():
             ok.append("crash -> requeue -> recovered & completed")
         finally:
             worker2.terminate()
+            try:
+                worker2.wait(timeout=15)
+            except Exception:
+                worker2.kill()
+            req("POST", "/worker/done",
+                {"worker_id": 11, "url": f"http://127.0.0.1:{LINUX2_PORT}"}, key="runner-key")
 
         # ---- supersede sends /shutdown to the old generation ----
         bh_sup = BlackHole(BH_SUPER_PORT)
         req("POST", "/worker/register",
-            {"worker_id": 99, "url": f"http://127.0.0.1:{BH_SUPER_PORT}",
+            {"worker_id": 12, "url": f"http://127.0.0.1:{BH_SUPER_PORT}",
              "environment": {"platform": "linux", "os_version": "ubuntu",
                              "runtimes": ["python-3.12"], "max_concurrent_jobs": 1}},
             key="runner-key")
         req("POST", "/worker/register",
-            {"worker_id": 99, "url": "http://127.0.0.1:9",
+            {"worker_id": 12, "url": "http://127.0.0.1:9",
              "environment": {"platform": "linux", "os_version": "ubuntu",
                              "runtimes": ["python-3.12"], "max_concurrent_jobs": 1}},
             key="runner-key")
         wait_for(lambda: "/shutdown" in bh_sup.records, 10, "superseded generation receives /shutdown",
                  interval=0.5)
         bh_sup.stop()
+        req("POST", "/worker/done",
+            {"worker_id": 12, "url": "http://127.0.0.1:9"}, key="runner-key")
         ok.append("supersede -> /shutdown pushed to old generation")
 
         # ---- pull mode: no tunnel, claims via /worker/next ----
@@ -318,7 +332,7 @@ def main():
              "jobs": [{"job_id": "job_pull1", "platform": "linux", "runtime": "python-3.12",
                        "files": {"main.py": "print('pull-ok')\n"},
                        "entry_point": "python main.py", "timeout": 60}]})
-        pull_worker = start_worker_pull("pull1", 21, "linux", tags="python-3.12")
+        pull_worker = start_worker_pull("pull1", 14, "linux", tags="python-3.12")
         try:
             wait_for(lambda: req("GET", "/desktop/batch/batch_v4_pull")["status"] == "complete",
                      120, "pull-mode cell completed", interval=2.0)
@@ -336,7 +350,7 @@ def main():
              "jobs": [{"job_id": "job_hybrid1", "platform": "linux", "runtime": "python-3.12",
                        "files": {"main.py": "print('hybrid-ok')\n"},
                        "entry_point": "python main.py", "timeout": 60}]})
-        hybrid_worker = start_worker_hybrid("hybrid1", 31, "linux", HYBRID_PORT,
+        hybrid_worker = start_worker_hybrid("hybrid1", 17, "linux", HYBRID_PORT,
                                             tags="python-3.12")
         try:
             wait_for(lambda: req("GET", "/desktop/batch/batch_v4_hybrid")["status"] == "complete",
@@ -348,6 +362,8 @@ def main():
                 hybrid_worker.wait(timeout=15)
             except Exception:
                 hybrid_worker.kill()
+            req("POST", "/worker/done",
+                {"worker_id": 17, "url": f"http://127.0.0.1:{HYBRID_PORT}"}, key="runner-key")
 
         # ---- multi-tunnel failover + result from a non-primary registered url ----
         req("POST", "/desktop/batch",
@@ -357,13 +373,22 @@ def main():
                        "entry_point": "python main.py", "timeout": 60}]})
         bh_fail = BlackHole(BH_FAIL_PORT)
         req("POST", "/worker/register",
-            {"worker_id": 41, "url": "http://127.0.0.1:9",
+            {"worker_id": 13, "url": "http://127.0.0.1:9",
              "urls": ["http://127.0.0.1:9", f"http://127.0.0.1:{BH_FAIL_PORT}"],
              "environment": {"platform": "linux", "os_version": "ubuntu",
                              "runtimes": ["python-3.12"], "max_concurrent_jobs": 1}},
             key="runner-key")
-        wait_for(lambda: "/job" in bh_fail.records, 30,
-                 "push failed over from dead primary tunnel to second tunnel", interval=1.0)
+        try:
+            wait_for(lambda: "/job" in bh_fail.records, 30,
+                     "push failed over from dead primary tunnel to second tunnel", interval=1.0)
+        except Exception:
+            try:
+                dbg = req("GET", "/desktop/debug?limit=150", key="runner-key")
+                with open("/tmp/relay_debug_failover.log", "w") as f:
+                    json.dump(dbg, f, indent=1, default=str)
+            except Exception as de:
+                print("debug dump failed:", de)
+            raise
         cell_id = req("GET", "/desktop/batch/batch_v4_failover")["results"][0]["job_id"]
         req("POST", "/worker/result",
             {"job_id": cell_id, "exit_code": 0, "timed_out": False,
@@ -372,7 +397,7 @@ def main():
                         "exit_code": 0, "timed_out": False}],
              "filesystem_state": None, "artifacts": []},
             key="runner-key",
-            query=f"worker_id=41&url=http://127.0.0.1:{BH_FAIL_PORT}")
+            query=f"worker_id=13&url=http://127.0.0.1:{BH_FAIL_PORT}")
         fin3 = req("GET", "/desktop/batch/batch_v4_failover", query="consume=true")
         assert fin3["status"] == "complete"
         bh_fail.stop()
@@ -381,7 +406,7 @@ def main():
         # ---- duplicate /job delivery executes exactly once ----
         counter_file = Path("/tmp/relay_v4_dupe_counter.txt")
         counter_file.unlink(missing_ok=True)
-        dupe_worker = start_worker("dupe1", 51, "linux", DUPE_PORT, tags="python-3.12")
+        dupe_worker = start_worker("dupe1", 16, "linux", DUPE_PORT, tags="python-3.12")
         dupe_body = {
             "job_id": "job_dupe1#linux/python-3.12",
             "platform": "linux", "runtime": "python-3.12",
@@ -421,11 +446,11 @@ def main():
             counter_file.unlink(missing_ok=True)
 
         # ---- duplicate /worker/result on a completed cell -> already_recorded ----
-        # the leg-10 failover worker (id 41) is long dead but still registered with a
+        # the leg-10 failover worker (id 13) is long dead but still registered with a
         # lower worker_id than our new claimant and would shadow every push until it
         # burns max_push_failures — retire it first, as a superseded generation would
         req("POST", "/worker/done",
-            {"worker_id": 41, "url": "http://127.0.0.1:9"}, key="runner-key")
+            {"worker_id": 13, "url": "http://127.0.0.1:9"}, key="runner-key")
         req("POST", "/desktop/batch",
             {"batch_id": "batch_v4_dupe2",
              "jobs": [{"job_id": "job_dupe2", "platform": "linux", "runtime": "python-3.12",
@@ -433,7 +458,7 @@ def main():
                        "entry_point": "python main.py", "timeout": 60}]})
         bh_dupe2 = BlackHole(BH_DUPE2_PORT)
         req("POST", "/worker/register",
-            {"worker_id": 52, "url": "http://127.0.0.1:9",
+            {"worker_id": 15, "url": "http://127.0.0.1:9",
              "urls": ["http://127.0.0.1:9", f"http://127.0.0.1:{BH_DUPE2_PORT}"],
              "environment": {"platform": "linux", "os_version": "ubuntu",
                              "runtimes": ["python-3.12"], "max_concurrent_jobs": 1}},
@@ -447,9 +472,9 @@ def main():
                                   "exit_code": 0, "timed_out": False}],
                        "filesystem_state": None, "artifacts": []}
         first = req("POST", "/worker/result", result_body, key="runner-key",
-                    query=f"worker_id=52&url=http://127.0.0.1:{BH_DUPE2_PORT}")
+                    query=f"worker_id=15&url=http://127.0.0.1:{BH_DUPE2_PORT}")
         second = req("POST", "/worker/result", result_body, key="runner-key",
-                     query=f"worker_id=52&url=http://127.0.0.1:{BH_DUPE2_PORT}")
+                     query=f"worker_id=15&url=http://127.0.0.1:{BH_DUPE2_PORT}")
         assert first["status"] == "recorded", first
         assert second["status"] == "already_recorded", second
         b2 = req("GET", "/desktop/batch/batch_v4_dupe2")

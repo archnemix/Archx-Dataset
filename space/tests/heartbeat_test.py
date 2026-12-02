@@ -100,13 +100,13 @@ def main():
         env_desc = {"platform": "linux", "os_version": "ubuntu",
                     "runtimes": ["python-3.12"], "max_concurrent_jobs": 1}
         req("POST", "/worker/register",
-            {"worker_id": 71, "url": f"http://127.0.0.1:{STUB_OK_PORT}",
+            {"worker_id": 11, "url": f"http://127.0.0.1:{STUB_OK_PORT}",
              "environment": env_desc}, key="runner-key")
         req("POST", "/worker/register",
-            {"worker_id": 72, "url": "http://127.0.0.1:9",
+            {"worker_id": 12, "url": "http://127.0.0.1:9",
              "environment": env_desc}, key="runner-key")
         req("POST", "/worker/register",
-            {"worker_id": 73, "url": "pull://73/deadbeefcafe",
+            {"worker_id": 13, "url": "pull://13/deadbeefcafe",
              "environment": env_desc}, key="runner-key")
         ok.append("3 workers registered (healthy / unreachable / pull-mode)")
 
@@ -115,7 +115,7 @@ def main():
         while time.time() < deadline:
             status = req("GET", "/desktop/status")
             by_id = {w["worker_id"]: w for w in status["workers"]}
-            s71, s72, s73 = by_id.get(71, {}), by_id.get(72, {}), by_id.get(73, {})
+            s71, s72, s73 = by_id.get(11, {}), by_id.get(12, {}), by_id.get(13, {})
             if (s71.get("last_heartbeat_ok_at") and int(s72.get("heartbeat_failures", 0)) >= 1):
                 break
             time.sleep(0.5)
@@ -139,12 +139,12 @@ def main():
         while time.time() < deadline:
             status = req("GET", "/desktop/status")
             by_id = {w["worker_id"]: w for w in status["workers"]}
-            if 72 not in by_id:
+            if 12 not in by_id:
                 reaped = True
                 break
             time.sleep(0.5)
         assert reaped, "stale unreachable worker was not reaped after 3 consecutive missed heartbeats"
-        assert 71 in {w["worker_id"]: w for w in req("GET", "/desktop/status")["workers"]}, \
+        assert 11 in {w["worker_id"]: w for w in req("GET", "/desktop/status")["workers"]}, \
             "healthy worker must survive reaping"
         ok.append("stale worker reaped after 3 missed heartbeats; healthy worker kept")
 

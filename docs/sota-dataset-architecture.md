@@ -1,7 +1,7 @@
 # Archx-Dataset — State-of-the-Art Architecture (Category-Sharded, Machine-Verified)
 ## How the dataset is configured so thousands of samples can be built in parallel, each at the right depth
 
-Status: Draft v1 · 2026-11-26 · Branch `arena/b91f5e74-archx-dataset`
+Status: Draft v1 · 2026-11-26, wiring status updated 2026-12-02 · Branch `arena/b91f5e74-archx-dataset`
 Companion docs: `verified-python-dataset-standard.md` (quality bar), `machine-verified-general-corpus.md` (machine-only verification).
 
 ---
@@ -73,6 +73,16 @@ cannot be held to the same gate chain. Depth is chosen by **domain × language t
 | T1 | Python, JS/TS, Java, Go, Rust, C/C++ | Full: 3-OS matrix + mutation |
 | T2 | C#, Ruby, PHP, Swift, Kotlin, SQL | Linux exec + mutation; 3-OS where toolchain allows |
 | T3 | Haskell, Elixir, Lua, R, Julia, Shell | Linux exec; labeled |
+
+**Toolchain wiring status (2026-12-02)** — this table is the *target*, not the current
+fleet. Wired today (all three OSes unless noted; built by `.github/workflows/runner_*.yml`
+and proven by `.github/workflows/toolchain_matrix.yml`): Python 3.10–3.14, Node 22,
+Java 21, .NET 6/8, Rust stable, Go 1.23, Swift 6, Kotlin 2.1.10, Ruby 3.3, PHP 8.3,
+C/C++ `gcc-14` (Linux + macOS only; Windows has no C/C++ toolchain wired).
+NOT wired — do not schedule cells until the runners build them: Haskell (ghc-9),
+Elixir 1.17, Lua 5.4, R 4.4, Julia 1.10, SQL (sqlite-3). Cells against unwired
+toolchains would sit `queued` forever and are never fake-passed; manifests note this
+(e.g. `categories/code/generation_scratch.yaml`).
 | T4 | Forth, COBOL, assembly, niche | Parse/build only; labeled `unverified-exec` |
 
 **Task family → oracle map** (how each kind of "category result" is concluded):

@@ -40,9 +40,38 @@ the scheduler never splits a job below cell granularity.
 **Files** — `files{}` base + `files_variants{platform: {...}}` overlay (overlay wins).
 Paths must be relative POSIX (`a/b.py`); absolute and `..` segments are rejected.
 
-**Steps** — `steps[]` execute sequentially in ONE workdir + ONE venv. Per-step
-`timeout`, `dependencies` (pip). `stop_on_failure` (default true) stops the chain on
-first non-success. Single-step jobs can just set `entry_point`.
+**Steps** — `steps[]` execute sequentially in ONE workdir + ONE environment.
+Per-step `timeout`, `dependencies`. `stop_on_failure` (default true) stops the chain
+on first non-success. Single-step jobs can just set `entry_point`.
+
+**Dependencies** — job-level (`dependencies[]`) and per-step (`steps[].dependencies[]`)
+are installed **inside the cell's own environment**, never into shared base images:
+`pip` (Python), `npm install --no-save` (Node), `go get` (Go, initializes `go.mod` if
+absent), `cargo add` (Rust, initializes `Cargo.toml` if absent). Java, .NET, Swift and
+Kotlin resolve through the project's build file (`pom.xml` / `build.gradle` / `*.csproj` /
+`Package.swift`) — the runner notes this in stderr instead of silently dropping them.
+
+**Environment identity** — every cell executes in a **fresh temporary directory**.
+Steps of one cell SHARE that environment (workdir + copied base venv). If two sets of
+files must run in **different** environments, they belong in **different cells** —
+separate jobs, or one job with a `matrix:` (`platforms × runtimes × stdin_cases`),
+each cell getting its own fresh copy. Same-environment and different-environment
+selection is expressed purely at the job/matrix level; there is no per-file switch.
+
+**Runtime selection** — the `runtime` field is OPTIONAL. Resolution order:
+1. explicit `runtime` tag on the job (case-insensitive, lowercased);
+2. inference from file extensions in `files{}` (+ `files_variants{}`):
+   `.py`→`python-3.12` · `.js/.mjs/.cjs/.jsx/.ts/.mts/.cts/.tsx/.html/.css/.scss`→`node-22` ·
+   `.java`→`java-21` · `.c/.h/.cc/.cpp/.cxx/.hpp/.hh`→`gcc-14` · `.cs`→`dotnet-8` ·
+   `.rs`→`rust-stable` · `.go`→`go-1.23` · `.swift`→`swift-6` · `.kt/.kts`→`kotlin-2` ·
+   `.rb`→`ruby-3.3` · `.php`→`php-8.3`
+   (majority wins; a tie among languages ⇒ ambiguous ⇒ 422);
+3. the relay's `DEFAULT_RUNTIME` environment variable, if configured — otherwise the
+   job is rejected `422` (mixed/unrecognizable files are never silently executed as
+   the wrong language).
+Inference lives in ONE place: `space/projects/dataset_verification/languages.py`;
+the runner workflows (`RUNTIME_TAGS`), `config/runner_budget.yaml` and this table
+must stay in sync with it. Explicit tags always win and are not rewritten.
 
 **Artifacts** — anything written by the job under `outputs/` is uploaded by the runner
 (`POST /worker/artifact`) and fetched by agents byte-exact (`GET /desktop/artifact/{id}`,
@@ -60,8 +89,10 @@ Submit work. Whole batch gets ONE id.
       "timeout": 60 }]}
 ← 200 {"batch_id": "batch_e2e0001", "status": "pending", "job_count": 8,
         "completed_job_count": 0, "remaining": 8, "results": [ …one row per cell… ]}
-   409 duplicate batch_id · 422 malformed body
+   409 duplicate batch_id · 422 malformed body, unresolvable/ambiguous runtime
 ```
+`runtime` may be omitted — see **Runtime selection** in §1. Matrix cells all carry
+the (explicit or inferred) runtime.
 `batch_id` is caller-supplied (idempotency: resubmitting the same id → 409, safe).
 
 ### GET /desktop/batch/{batch_id}
@@ -111,10 +142,16 @@ report (409) and be discarded. For stuck batches.
                    "max_concurrent_jobs": 4, "notes": "v4-push"}}
 ← 200 {"worker_id": 1, "environment": {…}, "registered_at": "…",
        "last_seen_at": "…", "status": "idle|busy|draining|unresponsive"}
-   422 url fails validation (see below) · 401 wrong key
+   422 url fails validation or worker_id outside linux 1-20 / macOS 21-40 / Windows 41-50 · 401 wrong key
 ```
 - `url` must be `https://` with a host ending in `.trycloudflare.com`
   (override/disable via Space env `PUSH_URL_HOST_SUFFIX`; `*` disables for dev).
+  A direct/non-tunnel URL may be registered only by narrowing `PUSH_URL_HOST_SUFFIX`
+  to that host's suffix — arbitrary host/port exposure is not possible by design.
+- `worker_id` is bound to an OS **permanently** once submitted: the relay rejects
+  `422` any registration whose ID falls outside the reserved ranges —
+  **linux 1–20 · macOS 21–40 · Windows 41–50** — or whose claimed platform is not
+  the one the range is reserved for. Re-registering an ID for a different OS is a 422.
 - Re-registration with the same `worker_id` but a NEW `url` **supersedes** the old
   generation: the old URL is forgotten for scheduling and receives a best-effort
   `POST /shutdown` so it drains immediately.
@@ -136,6 +173,7 @@ Body = `ResultObject`: `{job_id, exit_code, timed_out, category, steps[], filesy
 artifacts[], failure_reason?}`.
 - `404` unknown cell · `409` not claimed by this instance (e.g. after supersede/cancel).
 - `category`: `success | timeout | dependency_install_failed | infra_failure | checker_error | not_applicable`.
+  (`dependency_install_failed` covers all dependency ecosystems now — pip, npm, go get, cargo add.)
 
 ### POST /worker/artifact?job_id&batch_id&path&kind&content_type
 Raw bytes body → stored on disk, returns `{artifact_id, size, sha256, kind, …}`.
@@ -182,10 +220,11 @@ requeues its unfinished claims. Called by the runner in its `finally` block, and
 ```bash
 # agent
 curl -X POST $RELAY/desktop/batch -H "Authorization: Bearer $AGENT_API_KEY" \
-     -d '{"jobs":[{"platform":"linux","runtime":"python-3.12","files":{"main.py":"print(1)"},"entry_point":"python main.py","timeout":60}]}'
+     -d '{"jobs":[{"platform":"linux","files":{"main.py":"print(1)"},"entry_point":"python main.py","timeout":60}]}'   # runtime inferred: python-3.12
 curl "$RELAY/desktop/batch/<batch_id>?consume=true" -H "Authorization: Bearer $AGENT_API_KEY"
 curl "$RELAY/desktop/artifact/<art_id>" -H "Authorization: Bearer $AGENT_API_KEY" --output out.png
 # runner (normally automated by .github/workflows/runner_*.yml)
 curl -X POST $RELAY/worker/register -H "Authorization: Bearer $RUNNER_API_KEY" \
-     -d '{"worker_id":1,"url":"https://<rand>.trycloudflare.com","environment":{"platform":"linux","os_version":"ubuntu-latest","runtimes":["python-3.12"],"max_concurrent_jobs":4}}'
+     -d '{"worker_id":1,"url":"https://<rand>.trycloudflare.com","environment":{"platform":"linux","os_version":"ubuntu-latest","runtimes":["python-3.10","python-3.11","python-3.12","python-3.13","python-3.14"],"max_concurrent_jobs":4}}'
+# linux runner IDs live in 1-20; macOS 21-40; Windows 41-50 (permanent per ID)
 ```

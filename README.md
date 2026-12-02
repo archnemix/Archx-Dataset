@@ -14,22 +14,36 @@ sample *provably* correct rather than presumed correct.
 - [docs/hf-accounts.md](docs/hf-accounts.md) — two HF accounts, token boundaries, setup checklist
 - [docs/agent-branch-flow.md](docs/agent-branch-flow.md) — per-agent branches, gates, merge rules
 - [space/README.md](space/README.md) — relay space v4: deploy, push delivery, persistence
-- [docs/deploy.md](docs/deploy.md) — from-scratch deploy runbook (secrets reset → verify → pilot)
+- [docs/deploy.md](docs/deploy.md) — from-scratch deploy runbook (secrets reset → verify → pilot → upload-lane pilot)
 
 ## Tooling
-- `space/` — relay v4 (push delivery, crash-safe) + `space/tests/e2e_test.py`
-- `.github/workflows/deploy_space.yml` — push `space/` → Hugging Face Space on change
+- `space/` — relay v4 (push delivery, crash-safe, hybrid pull backstop) + `space/tests/`
+- `.github/workflows/space_deploy.yml` — push `space/` → Hugging Face Space on change (keyless, Trusted Publishers)
+- `.github/workflows/deploy_space.yml` — legacy manual deploy (workflow_dispatch only; needs `HF_SPACES_TOKEN`)
 - `.github/workflows/agent_gate.yml` — per-agent-branch fast gate (no secrets, contents:read)
 - `tools/ci/guard_no_data.py` — diff guard: no dataset content / secrets into Git
 - `tools/agent/relay_client.py` — relay v4 client (batch submit/poll/artifact download)
-- `tools/runner/worker.py` — push runner (Cloudflare quick tunnel, log hygiene, disposable venvs)
+- `tools/runner/worker.py` — push runner (Cloudflare quick tunnels, log hygiene, disposable venvs)
 - `.github/workflows/keepalive.yml` — hourly cryptographically-random Space health ping
-- `space/tests/` — v4 end-to-end test: real runner subprocess, push delivery, crash recovery
+- `space/tests/` — e2e (push delivery, crash recovery) + detailed (13/13) + heartbeat + languages (runtime inference, runner-ID reservation)
 - `tools/sync/hf_sync.py` + `.github/workflows/upload_verified.yml` — bucket upload + receipt
 - `tools/sync/scrub.py` — fail-closed secret/payload scrubber
-- `.github/workflows/runner_{linux,windows,macos}.yml` — 3 OS runner generations
-- `config/runner_budget.yaml` — 5-runner fleet budget
+- `.github/workflows/runner_{linux,windows,macos}.yml` — 3 OS runner generations (Linux 1-20, macOS 21-40, Windows 41-50 runner IDs)
+- `.github/workflows/toolchain_matrix.yml` — native hello-world for every wired toolchain, per OS (not the relay path)
+- `config/runner_budget.yaml` — 5-runner fleet budget + runtime tag matrix
 - `schema/`, `profiles/`, `categories/`, `quotas/` — category registry & verification depths
+
+## Runner & language wiring (as of this branch)
+- Runner ID reservation (permanent once submitted): **linux 1–20, macOS 21–40, Windows 41–50**.
+  The relay rejects registration of any ID outside these ranges or paired with the wrong OS (422).
+- Runtime selection per job: explicit `runtime` tag > inference from file extensions
+  (`space/projects/dataset_verification/languages.py`) > configured relay default
+  (`DEFAULT_RUNTIME`; unset ⇒ 422, never silently wrong).
+- Toolchains wired on all three runners: Python 3.10–3.14 (≥5 recreatable base venvs per runner,
+  fresh copy per cell), Node 22, Java 21, .NET 6/8, Rust stable, Go 1.23, Swift 6, Kotlin 2.1.10,
+  Ruby 3.3, PHP 8.3. C/C++ (`gcc-14`) on Linux (apt) and macOS (brew gcc@14). See
+  `docs/relay-execution-architecture.md` §5 and `.github/workflows/toolchain_matrix.yml`.
+- Not wired yet (do not schedule): Haskell, Elixir, Lua, R, Julia, SQL/sqlite-3.
 
 ## Machine-readable layout
 - `schema/category.schema.json` — JSON Schema every category manifest must pass

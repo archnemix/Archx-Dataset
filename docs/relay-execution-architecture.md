@@ -1,6 +1,8 @@
-# Relay Execution Architecture v4 — pure push (Cloudflare quick tunnels), batch-first
+# Relay Execution Architecture v4 — hybrid push (Cloudflare quick tunnels) + gentle pull backstop, batch-first
 
-Status: Implemented & tested · 2026-11-26 · Supersedes v3 (long-poll/SSE) per owner decision.
+Status: Implemented & tested · 2026-12-02 · Supersedes v3 (long-poll/SSE) per owner decision,
+and the pure-push default of 2026-11-28 (see §9). Tunnels are the default first choice for
+delivery, with a rare, deterministic backstop — not routine polling.
 
 ---
 
@@ -19,10 +21,31 @@ http://127.0.0.1:8788` (Cloudflare **quick tunnel** — no Cloudflare account, n
 certificates, no new secrets). cloudflared prints a public
 `https://<random-words>.trycloudflare.com` URL. The runner registers that URL with
 the relay (`POST /worker/register`, `url =` tunnel URL). From then on the relay
-**pushes** executable cells straight to the runner — no polling, no SSE, no held
-requests anywhere.
+**pushes** executable cells straight to the runner; the runner only answers — no held
+requests anywhere, and (since the hybrid model, §9) only a 60 s backstop poll behind push.
 
-Why this is the right shape:
+Every tunnel gets its own randomly-named URL (and Cloudflare its own edge IP behind it) —
+**a URL is just a way to connect, not an identity**. The tunnel is the default choice because
+GitHub-hosted runners have no inbound address; the same model also admits a **direct URL**
+and a **pull** path — all three are mutually-safe siblings under one auth rule:
+
+- **Tunnel (default, first choice)** — as described above. Nothing needs to be reachable
+  on any host port.
+- **Direct URL (allowed, owner-confirmed 2026-12-02)** — `RUNNER_MODE=push` with
+  `RUNNER_LOCAL_URL=https://<host>:<port>` or an ingress URL in front of the runner
+  (e.g. a Kaggle-published URL, or a self-hosted box with a public address). The relay
+  registers it only if the host matches `PUSH_URL_HOST_SUFFIX` (set on the Space); the
+  suffix allowlist is the guard that arbitrary host:port exposure can never happen —
+  narrowing it to exactly the direct host is how direct is enabled. `RUNNER_API_KEY`
+  is required on every call in both directions (relay→runner pushes and
+  runner→relay results), so the URL alone confers nothing.
+- **Pull (backstop / no-exposure fallback)** — `RUNNER_MODE=pull|hybrid`, registered as
+  `pull://<id>/<token>`; the runner polls `/worker/next` at a gentle cadence
+  (default 60 s; never 2 s). Kaggle notebooks work here with zero network exposure, or
+  behind Kaggle's own machine-access URL generation when the owner enables it — again
+  only behind the same bearer auth.
+
+Why the tunnel is the right default:
 - **GitHub-hosted runners have no inbound address.** Nothing on the internet can
   dial a GitHub Actions runner directly. A quick tunnel inverts exactly one hop:
   `runner → Cloudflare edge` is outbound (allowed); `relay → Cloudflare edge` is an
@@ -70,12 +93,35 @@ essentials), disposable venvs, per-cell workdirs.
 - Every submission is a **batch** → one `batch_id`, one entry; cells expand under it.
 - A job may carry a **matrix**: `platforms[] × runtimes[] × stdin_cases[]` (cartesian).
   3 OS × 3 CPython minors × 2 stdin cases = 18 cells, still one batch.
-- **Versions are first-class**: `python-3.10 … python-3.13`, `node-18/20/22`,
-  `java-21`, `dotnet-6/8`, `rust-stable`, `gcc-14`, `nasm`, pinned at runner level;
-  cells the fleet cannot satisfy stay `queued` (never fake-passed) until a matching
-  runner exists.
-- **Shared environment**: `steps[]` run sequentially in one venv + one workdir
-  (create → read → write …), with `stop_on_failure`.
+- **Versions are first-class**: `python-3.10 … python-3.14`, `node-22`,
+  `java-21`, `dotnet-6/8`, `rust-stable`, `go-1.23`, `swift-6`, `kotlin-2`,
+  `ruby-3.3`, `php-8.3`, `gcc-14` (Linux + macOS), `nasm`, `ffmpeg`, pinned at runner
+  level and advertised in `RUNTIME_TAGS`; cells the fleet cannot satisfy stay
+  `queued` (never fake-passed) until a matching runner exists. Not wired yet
+  (Haskell, Elixir, Lua, R, Julia, SQL): deliberately absent from `RUNTIME_TAGS`,
+  so they cannot be silently accepted either.
+- **Same vs different environments** — a *job* (or one matrix cell of it) is the unit
+  of environment identity. Steps of a job/cell SHARE one fresh temp workdir and one
+  copied base venv (create → read → write …). Files that must run in **different**
+  environments belong in **different jobs**, or in one job with a `matrix:` (each
+  platform/runtime/stdin cell gets its own fresh copy). There is deliberately no
+  per-file environment switch: environment identity is explicit at the job boundary.
+- **Fresh temp environments, ≥5 recreatable sets per runner** — every cell executes in
+  a fresh `mktemp`-style directory. Each runner workflow pre-builds **five** disposable
+  Python base venvs from scratch every generation (3.10, 3.11, 3.12, 3.13, 3.14 —
+  Linux and Windows via setup-python/`venv --copies`, macOS same); each cell gets a
+  byte-identical fresh copy. `RUNNER`-level toolchains (Go, Swift, Kotlin, …) are
+  pinned tool installs, rebuilt identically on every generation from the workflow —
+  i.e. the *environment set is recreatable* by re-running the workflow.
+- **Dependencies, installed per cell** — `dependencies[]` (job-level) or
+  `steps[].dependencies[]` are installed inside the cell's own environment:
+  `pip` (Python), `npm install --no-save` (Node), `go get` (Go, auto-inits `go.mod`),
+  `cargo add` (Rust, auto-inits `Cargo.toml`). Java, .NET, Swift and Kotlin resolve
+  dependencies through the project's build file (`pom.xml` / `build.gradle` /
+  `*.csproj` / `Package.swift`) and the runner notes this instead of silently
+  dropping them. Node/java/dotnet/swift/kotlin stdlib is always present.
+  Sending a library to be installed = adding it to `dependencies[]` of the job (or
+  step) that needs it; it is installed fresh into that cell, every time.
 - **OS variants**: `files_variants: {windows: {…}, linux: {…}}` overlay base files
   per platform cell — handles path-separator and shell differences.
 - **Exact file changes**: `filesystem_state` returns sha256 or base64 of every
@@ -97,20 +143,35 @@ essentials), disposable venvs, per-cell workdirs.
 file project cells (repos) and single-file cells are the same code path; the relay
 never inspects content beyond path validation.
 
-## 5. Runner fleet (unchanged budget, v4 mechanics)
+## 5. Runner fleet (budget unchanged; ID reservation + wiring, 2026-12-02)
 
+- **Runner IDs are tied to an OS forever.** The relay rejects (422) any registration
+  outside the reserved ranges — **linux 1–20, macOS 21–40, Windows 41–50** — or whose
+  claimed platform is not the one its range is reserved for. Once a runner submits with
+  an ID, that ID is that OS's, always; re-registering it for another OS is rejected.
+  Current production IDs: linux `1`, macOS `21`, Windows `41`.
 - `runner_linux.yml` / `runner_windows.yml` — cron every 5h; `RUNNER_LIFETIME_SECONDS=20400`
   (5h40m) **plus `RUNNER_IDLE_TIMEOUT_SECONDS=600`** — GitHub bills wall-clock, so a
   runner with no pushed work exits after 10 idle minutes. `runner_macos.yml` is
   `workflow_dispatch`-only (10× minutes; 5-minute idle exit) until macOS cells are routine.
-  Each generation opens a fresh quick tunnel; supersede via relay (same
-  `worker_id`, new URL) + a `/shutdown` push to the old tunnel.
+  Each generation opens fresh quick tunnels; supersede via relay (same
+  `worker_id`, new URL) + a `/shutdown` push to the old tunnels.
 - GitHub hard-kill at 6h ≫ 5h40m self-stop. Cron every 5h ⇒ overlap = one superseded
   generation finishing its in-flight cell within the claim buffer.
 - ≤5 concurrent runners (linux ×2, windows ×1, macos ×1, spare ×1) enforced by
   `config/runner_budget.yaml` + review discipline.
-- Toolchains per runner prebuilt (and `cloudflared`, pinned to `2026.11.2`);
-  base venvs copied per job (not created).
+- Toolchains per runner prebuilt (and `cloudflared`, pinned to `2026.11.2`):
+  - linux: Python 3.10–3.14 base venvs (≥5 sets, rebuilt per generation), node-22,
+    java-21, dotnet-6/8, rust-stable, gcc-14 (apt), nasm, ffmpeg, **go-1.23**
+    (setup-go), **swift-6** (swift-actions/setup-swift), **kotlin-2.1.10** (JetBrains
+    zip), **ruby-3.3** (setup-ruby), **php-8.3** (setup-php)
+  - macos: same set (Swift via system Xcode, Go/Kotlin/GCC via brew, gcc@14 →
+    `gcc-14`)
+  - windows: Python venvs, node-22, java-21, dotnet-6/8, rust-stable, go-1.23,
+    swift-6 (setup-swift), kotlin-2.1.10 (JetBrains zip), ruby-3.3, php-8.3,
+    **no gcc-14** (mingw not wired — route C/C++ cells to linux/macOS)
+  - Native-execution proof per OS: `.github/workflows/toolchain_matrix.yml`
+    (hello-world in every wired language; NOT the relay path).
 - **macOS**: 10× minute multiplier — cells should be OS-specific; linux is the
   default target for everything portable.
 
@@ -175,7 +236,7 @@ polling, and 2-second polling is unnecessary anyway. **Hybrid mode is now the
 default everywhere** (worker + all three runner workflows):
 
 - Runner opens `RUNNER_TUNNELS` cloudflared quick tunnels (default 2, max 5;
-  workflows set linux/windows 3, macOS 2), **each forwarding to its OWN intake
+  workflows set linux/windows/macOS 3), **each forwarding to its OWN intake
   port** (`127.0.0.1:RUNNER_PORT`, `RUNNER_PORT+1`, … — one tunnel per port, per
   operator requirement), and registers `url` (primary, first tunnel) plus `urls`
   (all). A tunnel or port that fails to come up is skipped (the rest still
@@ -282,3 +343,25 @@ One sparse, irregular ping per worker per window — deliberately NOT bot-like
 - Verification: `space/tests/heartbeat_test.py` (2s window; healthy stub pings OK,
   unreachable stub accrues failures, pull-mode worker never pinged, eligibility
   untouched) — PASS. Main e2e (13 legs) unaffected — PASS.
+
+
+## 12. Language inference & default runtime (added 2026-12-02)
+
+Submissions no longer require `runtime`. Resolution order: **explicit tag > file-extension
+inference > `DEFAULT_RUNTIME` (relay env) > 422** — the relay never silently executes a
+job as the wrong language.
+
+- `space/projects/dataset_verification/languages.py` is the single source of truth for
+  extension→tag mapping; it is imported by the relay at submit time. Adding a language
+  = update `languages.py`, the runner workflows' `RUNTIME_TAGS`,
+  `config/runner_budget.yaml`, both language tables in the docs, and the manifests.
+- Matrix cells all carry the resolved tag (inference or explicit).
+- Explicit tags win and are never rewritten (matched case-insensitively, stored
+  lowercase).
+- When nothing matches: `422` with the supported-extension list — or, if the relay
+  operator configures `DEFAULT_RUNTIME` (e.g. `python-3.12`), that tag is applied.
+  The default is **unset in this repo's deployments**: mixed or extensionless files are
+  rejected, not guessed.
+- Verification: `space/tests/languages_test.py` (inference across the default set,
+  ambiguity ⇒ 422, explicit-wins, matrix composition, 16-case runner-ID reservation
+  matrix) — PASS on every CI run of `detailed-test.yml`.

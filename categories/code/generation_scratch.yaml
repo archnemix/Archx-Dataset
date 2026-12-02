@@ -46,4 +46,4 @@ decontamination:
 temporality: {snapshot_pinned: true, reverify_every_days: 180, volatility: slow}
 output_format: {style: chat_instruct, max_context_tokens: 8192, supports_multiturn: false}
 constraints: {pii_scan: true, secret_scan: true, template_share_cap: 0.05, max_source_share: 0.02, negative_samples_allowed: true}
-notes: Golden-merge PRs preferred as seeds; generated specs must survive mutation testing of the generated oracle.
+notes: Golden-merge PRs preferred as seeds; generated specs must survive mutation testing of the generated oracle. Toolchain wiring status (2026-11): python-3.12/node-22/java-21/rust-stable/gcc-14/dotnet-8/go-1.23/swift-6/kotlin-2/ruby-3.3/php-8.3 are built by the runners in .github/workflows/runner_*.yml. NOT yet wired (do not schedule cells against these until the runners build them): ghc-9, elixir-1.17, lua-5.4, r-4.4, julia-1.10, sqlite-3.
