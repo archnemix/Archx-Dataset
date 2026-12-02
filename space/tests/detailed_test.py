@@ -21,7 +21,7 @@ semantics, expiry/requeue, and load:
  9. supersede: black-hole gen-1 intake gets /shutdown when the same worker_id
     re-registers with a new url
 10. /worker/done -> claimed cell released back to queued -> completed by another worker
-11. ?consume=true twice -> first completes with remaining 0, second is 404
+11. ?consume=true -> complete; second consume still 200 (results kept for the post-consumption window)
 12. tally + teardown
 """
 import hashlib
@@ -580,18 +580,15 @@ def main():
     except Exception:
         pass
 
-    # ---------- 11. consume twice -> second is 404 ----------
-    print("11. consume twice -> second is 404")
+    # ---------- 11. consume -> complete; double consume -> 200 within window ----------
+    print("11. consume -> complete; double consume -> 200 within window")
     try:
         fin = req("GET", "/desktop/batch/batch_detail_surge", query="consume=true")
         assert fin["status"] == "complete" and fin["remaining"] == 0, fin
-        try:
-            req("GET", "/desktop/batch/batch_detail_surge", query="consume=true")
-            raise AssertionError("second consume must fail")
-        except urllib.error.HTTPError as e:
-            assert e.code == 404, e.code
-        ok.append("consume -> complete; double consume -> 404")
-        print("  PASS  consume -> complete; double consume -> 404")
+        fin2 = req("GET", "/desktop/batch/batch_detail_surge", query="consume=true")
+        assert fin2["status"] == "complete" and fin2["remaining"] == 0, fin2
+        ok.append("consume -> complete; double consume -> 200 (kept for the post-consumption window)")
+        print("  PASS  consume -> complete; double consume -> 200 within window")
     except Exception as e:
         fail.append(("consume semantics", e))
         print(f"  FAIL  consume: {e}")

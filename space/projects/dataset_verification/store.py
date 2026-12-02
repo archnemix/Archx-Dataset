@@ -106,6 +106,9 @@ class Store:
         # bot-like). Observational only: never affects push eligibility.
         self.heartbeat_window = float(os.getenv("HEARTBEAT_WINDOW_SECONDS", "1800"))   # 30 min; 0 = off
         self.heartbeat_timeout = float(os.getenv("HEARTBEAT_TIMEOUT_SECONDS", "5.0"))
+        self.heartbeat_max_misses = int(os.getenv("HEARTBEAT_MAX_MISSES", "3"))         # consecutive misses -> reap
+        self.reported_done_grace = float(os.getenv("REPORTED_DONE_GRACE_SECONDS", "600"))
+        self.consumed_retention = float(os.getenv("CONSUMED_RETENTION_SECONDS", "1800"))  # keep results 30 min after consume
         self._heartbeat_window_start = 0.0
         self._heartbeat_due: Dict[int, float] = {}    # worker_id -> ping ts in current window
         self._heartbeat_done: set = set()             # pinged this window
@@ -663,6 +666,30 @@ class Store:
         logger.info("heartbeat to worker %d: %s", worker_id, "ok" if ok else "FAILED")
 
     # ============ expiry / retention ============
+    def _reap_worker_locked(self, worker_id, reason: str):
+        """Failsafe: drop a stale worker record entirely.
+
+        A worker that missed HEARTBEAT_MAX_MISSES consecutive heartbeats, or a
+        reported_done worker whose grace period elapsed (or that was loaded from
+        disk with last_seen_at == 0 after a reboot), is removed from the registry
+        so it can never wedge claim eligibility again. Its in-flight cells are
+        requeued for someone else. The runner re-registers fresh next boot."""
+        w = self.workers.pop(worker_id, None)
+        if w is None:
+            return
+        released = []
+        for meta in self.jobs.values():
+            if meta.status == "claimed" and meta.claimed_by == worker_id:
+                self._abandon_cell_locked(meta, f"worker reaped ({reason})")
+                released.append(meta.job_id)
+        self.push_failures.pop(worker_id, None)
+        self._heartbeat_due.pop(worker_id, None)
+        self._heartbeat_done.discard(worker_id)
+        self._heartbeat_inflight.discard(worker_id)
+        logger.warning("reaped worker %s (%s); requeued %d claimed cell(s)",
+                       worker_id, reason, len(released))
+        self._event("worker_reaped", worker_id=worker_id, reason=reason, released=len(released))
+
     def _abandon_cell_locked(self, meta: JobMeta, reason: str):
         if meta.retry_count >= self.max_retries:
             self._complete_cell_locked(meta, {
@@ -693,17 +720,26 @@ class Store:
 
     def _sweep_locked(self, force: bool = False):
         t = now()
+        for wid, w in list(self.workers.items()):
+            fails = int(w.get("heartbeat_failures", 0))
+            done = bool(w.get("reported_done"))
+            ls = w.get("last_seen_at") or 0
+            if fails >= self.heartbeat_max_misses:
+                self._reap_worker_locked(wid, f"{fails} consecutive heartbeat misses")
+            elif done and (ls == 0 or (t - ls) > self.reported_done_grace):
+                self._reap_worker_locked(wid, "reported done")
         for jid, meta in list(self.jobs.items()):
             if meta.status == "complete" and meta.completed_at and (t - meta.completed_at) > self.retention_seconds:
                 self._delete_cell_files(jid)
                 del self.jobs[jid]
         for rid, b in list(self.batches.items()):
-            ref = b.get("completed_at") or b["submitted_at"]
-            if ref and (t - ref) > self.retention_seconds:
-                for jid in b["job_ids"]:
-                    self._delete_cell_files(jid)
-                    self.jobs.pop(jid, None)
-                del self.batches[rid]
+            consumed = b.get("consumed_at")
+            if consumed:
+                ref, ttl = consumed, self.consumed_retention
+            else:
+                ref, ttl = b.get("completed_at") or b["submitted_at"], self.retention_seconds
+            if ref and (t - ref) > ttl:
+                self._delete_batch_locked(rid)
         # artifacts
         adir = self._p("artifacts")
         for meta_path in adir.glob("*.json"):
@@ -759,7 +795,14 @@ class Store:
             self._finalize_batches_locked()
             public = self._batch_public_locked(batch_id)
             if consume and public["status"] == "complete":
-                self._delete_batch_locked(batch_id)
+                # give the result back but KEEP storing it for
+                # CONSUMED_RETENTION_SECONDS (default 1800) afterwards;
+                # the background sweep purges it once that window passes
+                if not self.batches[batch_id].get("consumed_at"):
+                    self.batches[batch_id]["consumed_at"] = now()
+                    self._event("batch_consumed", batch_id=batch_id)
+                    self._flush_state_locked()
+                    self._wake()
             return public
 
     def cancel_batch(self, batch_id: str):

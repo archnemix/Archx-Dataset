@@ -7,6 +7,7 @@ Boots a relay with HEARTBEAT_WINDOW_SECONDS=2 and verifies:
   2. an unreachable worker accumulates heartbeat_failures (observational only)
   3. a pull-mode (pull://) worker is NEVER pinged — pull workers check in by polling
   4. heartbeat never changes push eligibility (status stays idle for a healthy worker)
+  5. after HEARTBEAT_MAX_MISSES consecutive missed heartbeats the stale record is reaped
 """
 import json
 import os
@@ -30,7 +31,8 @@ STUB_PULL_PORT = 8822
 ENV = dict(os.environ, PERSIST_DIR=PERSIST_DIR,
            RUNNER_API_KEY="runner-key", AGENT_API_KEY="agent-key",
            PUSH_URL_HOST_SUFFIX="*", RETENTION_SECONDS="10800",
-           HEARTBEAT_WINDOW_SECONDS="2", HEARTBEAT_TIMEOUT_SECONDS="1.0")
+           HEARTBEAT_WINDOW_SECONDS="2", HEARTBEAT_TIMEOUT_SECONDS="1.0",
+           HEARTBEAT_MAX_MISSES="3")
 SPACE_DIR = os.path.join(os.path.dirname(__file__), "..")
 
 
@@ -130,6 +132,21 @@ def main():
         ok.append("pull-mode worker never pinged")
 
         assert Stub.hits >= 1, "healthy stub never saw the ping land"
+
+        # ---- 5. after 3 consecutive missed heartbeats the stale record is reaped ----
+        deadline = time.time() + 30
+        reaped = False
+        while time.time() < deadline:
+            status = req("GET", "/desktop/status")
+            by_id = {w["worker_id"]: w for w in status["workers"]}
+            if 72 not in by_id:
+                reaped = True
+                break
+            time.sleep(0.5)
+        assert reaped, "stale unreachable worker was not reaped after 3 consecutive missed heartbeats"
+        assert 71 in {w["worker_id"]: w for w in req("GET", "/desktop/status")["workers"]}, \
+            "healthy worker must survive reaping"
+        ok.append("stale worker reaped after 3 missed heartbeats; healthy worker kept")
 
         stub_ok.shutdown()
         stub_pull.shutdown()
