@@ -1,3 +1,3 @@
 # Commit-as-trigger for the pilot-generate workflow.
 # Bump the version line to run the end-to-end corpus pilot on main.
-version: 1
+version: 2
