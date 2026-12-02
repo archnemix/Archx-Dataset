@@ -1,0 +1,34 @@
+[runner 21 macos] cloudflare quick tunnel established: https://coalition-spa-aurora-carmen.trycloudflare.com
+[runner 21 macos] cloudflare quick tunnel established: https://existence-affiliation-fine-laboratories.trycloudflare.com
+[runner 21 macos] cloudflare quick tunnel established: https://discussed-drilling-heights-warcraft.trycloudflare.com
+[runner 21 macos] intake on 3 port(s) starting at 8788; opened 3 tunnel(s) — relay fails over across them
+[runner 21 macos] trace -> POST /worker/register :: 200 (0.27s) bytes=631
+[runner 21 macos] registered 3 tunnel(s); lifetime 20400s
+[runner 21 macos] pull backstop active — every 60s (gentle)
+[runner 21 macos] trace -> POST /worker/next :: 200 (0.11s) bytes=93
+[runner 21 macos] trace <- GET /health :: 200 (0.000s)
+[runner 21 macos] trace -> POST /worker/next :: 200 (0.14s) bytes=93
+[runner 21 macos] trace <- POST /job :: 202 accepted bytes=1233 (0.000s)
+[runner 21 macos] trace -> POST /worker/result :: 200 (0.15s) bytes=302
+[runner 21 macos] cell job_ad1bdd176ad3#macos/python-3.12 -> success in 0.5s (artifacts=0)
+[runner 21 macos] trace <- POST /job :: 202 accepted bytes=1151 (0.000s)
+[runner 21 macos] trace -> POST /worker/result :: 200 (0.13s) bytes=302
+[runner 21 macos] cell job_3ea0fd6ae235#macos/python-3.12 -> success in 0.5s (artifacts=0)
+[runner 21 macos] trace <- POST /job :: 202 accepted bytes=1169 (0.000s)
+[runner 21 macos] trace <- POST /job :: 202 accepted bytes=1194 (0.000s)
+[runner 21 macos] trace -> POST /worker/result :: 200 (0.09s) bytes=302
+[runner 21 macos] cell job_cb759c11817a#macos/python-3.12 -> success in 0.5s (artifacts=0)
+[runner 21 macos] trace -> POST /worker/result :: 200 (0.09s) bytes=302
+[runner 21 macos] cell job_b7a526f90848#macos/python-3.12 -> success in 0.5s (artifacts=0)
+[runner 21 macos] trace <- POST /job :: 202 accepted bytes=1232 (0.000s)
+[runner 21 macos] trace -> POST /worker/result :: 200 (0.10s) bytes=302
+[runner 21 macos] cell job_5668c8abde3d#macos/python-3.12 -> success in 0.4s (artifacts=0)
+[runner 21 macos] trace -> POST /worker/next :: 200 (0.11s) bytes=93
+[runner 21 macos] trace -> POST /worker/next :: 200 (0.12s) bytes=93
+[runner 21 macos] trace -> POST /worker/next :: 200 (0.16s) bytes=93
+[runner 21 macos] trace -> POST /worker/next :: 200 (0.11s) bytes=93
+[runner 21 macos] trace -> POST /worker/next :: 200 (0.13s) bytes=93
+[runner 21 macos] no work received for 300s — exiting to save runner minutes (rerun via workflow_dispatch or next cron)
+[runner 21 macos] lifetime/drain reached — finishing in-flight cells (grace 900s), not accepting new ones
+[runner 21 macos] trace -> POST /worker/done :: 200 (0.13s) bytes=81
+[runner 21 macos] reported done
