@@ -1,0 +1,9 @@
+[runner 5 macOS] cloudflare quick tunnel established: https://vacancies-carlos-flashing-mysterious.trycloudflare.com
+[runner 5 macOS] cloudflare quick tunnel established: https://linear-variance-past-costa.trycloudflare.com
+[runner 5 macOS] cloudflare quick tunnel established: https://builder-canvas-appropriate-student.trycloudflare.com
+[runner 5 macOS] intake on 3 port(s) starting at 8788; opened 3 tunnel(s) — relay fails over across them
+[runner 5 macOS] registered 3 tunnel(s); lifetime 20400s
+[runner 5 macOS] pull backstop active — every 60s (gentle)
+[runner 5 macOS] no work received for 300s — exiting to save runner minutes (rerun via workflow_dispatch or next cron)
+[runner 5 macOS] lifetime/drain reached — finishing in-flight cells (grace 900s), not accepting new ones
+[runner 5 macOS] reported done
