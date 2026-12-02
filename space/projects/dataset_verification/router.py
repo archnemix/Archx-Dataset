@@ -42,6 +42,10 @@ store = Store(_os.getenv("PERSIST_DIR", "./persist"),
 
 RUNNER_API_KEY = _os.getenv("RUNNER_API_KEY", "")
 AGENT_API_KEY = _os.getenv("AGENT_API_KEY", "")
+# Optional dedicated key for the debug endpoint; falls back to the runner key
+# (the CI/ops credential, never handed to agents). Either way the endpoint is
+# fail-closed: with no key material configured at all it answers 401.
+DEBUG_API_KEY = _os.getenv("DEBUG_API_KEY", "")
 
 def _auth(expected):
     from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -54,6 +58,7 @@ def _auth(expected):
 
 worker_auth = _auth(RUNNER_API_KEY)
 desktop_auth = _auth(AGENT_API_KEY)
+debug_auth = _auth(DEBUG_API_KEY) if DEBUG_API_KEY else worker_auth
 
 def _check_push_url(url: str) -> str | None:
     """Quick tunnels are the supported push target. PUSH_URL_HOST_SUFFIX='*' disables
@@ -112,6 +117,17 @@ def desktop_get_artifact(artifact_id: str):
 @router.get("/desktop/status", dependencies=[Depends(desktop_auth)])
 def desktop_status():
     return store.get_status()
+
+@router.get("/desktop/debug", dependencies=[Depends(debug_auth)])
+def desktop_debug(limit: int = Query(200, ge=1, le=500)):
+    """RAM-only relay debug ring. Not written to disk or logs; records expire
+    after DEBUG_RING_TTL_SECONDS (default 600s). URLs appear host-hashed only."""
+    return store.get_debug(limit=limit)
+
+@router.delete("/desktop/debug", dependencies=[Depends(debug_auth)])
+def desktop_debug_clear():
+    store.clear_debug()
+    return {"cleared": True}
 
 # ---------------- runner endpoints ----------------
 

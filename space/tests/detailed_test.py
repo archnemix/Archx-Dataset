@@ -22,7 +22,8 @@ semantics, expiry/requeue, and load:
     re-registers with a new url
 10. /worker/done -> claimed cell released back to queued -> completed by another worker
 11. ?consume=true -> complete; second consume still 200 (results kept for the post-consumption window)
-12. tally + teardown
+12. RAM-only /desktop/debug: 401 for agent keys, runner key reads events, DELETE purges
+13. tally + teardown
 """
 import hashlib
 import json
@@ -593,8 +594,33 @@ def main():
         fail.append(("consume semantics", e))
         print(f"  FAIL  consume: {e}")
 
-    # ---------- 12. teardown ----------
-    print("12. teardown")
+    # ---------- 12. RAM-only debug endpoint ----------
+    print("12. RAM-only debug endpoint: auth + read + purge")
+    try:
+        try:
+            req("GET", "/desktop/debug", key="agent-key")
+            raise AssertionError("agent key must NOT read the debug ring")
+        except urllib.error.HTTPError as e:
+            assert e.code == 401, e.code
+        dbg = req("GET", "/desktop/debug?limit=500", key="runner-key")
+        assert isinstance(dbg.get("events"), list), dbg
+        assert dbg.get("ttl_seconds") == 600.0, dbg
+        assert len(dbg["events"]) >= 1, "expected prior activity in the RAM ring"
+        assert all("ts" not in e for e in dbg["events"]), "raw ts must not leak; age_s only"
+        assert not any("trycloudflare" in json.dumps(e) or "Bearer" in json.dumps(e)
+                       for e in dbg["events"]), "URL hosts/credentials must never appear"
+        cl = req("DELETE", "/desktop/debug", key="runner-key")
+        assert cl.get("cleared") is True, cl
+        dbg2 = req("GET", "/desktop/debug", key="runner-key")
+        assert dbg2.get("count") == 0, dbg2
+        ok.append("debug ring: agent 401, runner-key read (no ts/hosts/secrets), DELETE purges")
+        print("  PASS  debug ring: auth + read + purge")
+    except Exception as e:
+        fail.append(("debug endpoint", e))
+        print(f"  FAIL  debug endpoint: {e}")
+
+    # ---------- 13. teardown ----------
+    print("13. teardown")
     for name, w, wid, port in workers:
         try:
             w.terminate()

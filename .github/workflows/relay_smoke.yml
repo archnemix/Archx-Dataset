@@ -1,13 +1,26 @@
 name: relay-smoke
 
-# Agent side of the live round-trip test. The worker half is runner_macos.yml.
-# Runs automatically when control/roundtrip/trigger.txt changes (edit + push it),
-# or manually via Run workflow. The full round-trip log is committed back to
-# this branch at control/roundtrip/results/relay-smoke-<run_id>.log.
+# Agent side of the live round-trip test. The worker half is the runner_*
+# workflow for the same platform. Runs automatically when
+# control/roundtrip/trigger.txt changes (edit + push it, macOS default),
+# or manually via Run workflow with a platform input (linux|windows|macos).
+# The full round-trip log AND a snapshot of the Space's RAM-only debug ring
+# (captured right after the smoke exits; no credentials or payloads in it) are
+# committed back to this branch at control/roundtrip/results/.
 # Never prints values stored in secrets or variables — statuses, hashes and
 # set/unset-style booleans only, never the config values themselves.
 on:
   workflow_dispatch:
+    inputs:
+      platform:
+        description: "Worker platform to wait for (linux|windows|macos)"
+        required: false
+        default: "macos"
+        type: choice
+        options:
+          - linux
+          - windows
+          - macos
   push:
     paths: ["control/roundtrip/trigger.txt"]
 
@@ -31,12 +44,33 @@ jobs:
           RELAY_URL: ${{ vars.RELAY_URL || secrets.RELAY_URL }}
           AGENT_API_KEY: ${{ secrets.AGENT_API_KEY }}
           SMOKE_WORKER_WAIT_SECONDS: "900"
+          SMOKE_WORKER_PLATFORM: ${{ inputs.platform || 'macos' }}
         run: |
           mkdir -p control/roundtrip/results
           python3 tools/smoke/relay_roundtrip.py > "control/roundtrip/results/relay-smoke-${GITHUB_RUN_ID}.log" 2>&1
           rc=$?
           cat "control/roundtrip/results/relay-smoke-${GITHUB_RUN_ID}.log"
           exit $rc
+
+      - name: Fetch Space debug ring (RAM-only snapshot; never fails the job)
+        if: always()
+        env:
+          RELAY_URL: ${{ vars.RELAY_URL || secrets.RELAY_URL }}
+          RUNNER_API_KEY: ${{ secrets.RUNNER_API_KEY }}
+        shell: bash {0}
+        run: |
+          mkdir -p control/roundtrip/results
+          out="control/roundtrip/results/debug-smoke-${GITHUB_RUN_ID}.json"
+          if [ -z "$RELAY_URL" ] || [ -z "$RUNNER_API_KEY" ]; then
+            echo '{"error": "RELAY_URL or RUNNER_API_KEY not set — debug ring not captured"}' > "$out"
+            exit 0
+          fi
+          code=$(curl -s -o "$out" -w "%{http_code}" --max-time 20 \
+                 -H "Authorization: Bearer $RUNNER_API_KEY" \
+                 "$RELAY_URL/dataset_verification/desktop/debug?limit=400" || echo 000)
+          echo "debug ring fetch: HTTP $code"
+          [ "$code" = "200" ] || printf '{"error": "debug fetch HTTP %s"}' "$code" > "$out"
+          exit 0
 
       - name: Publish log to branch
         if: always()

@@ -19,9 +19,11 @@ import secrets
 import threading
 import time
 import urllib.request
+from collections import deque
 from itertools import product
 from pathlib import Path
 from typing import Dict, List, Optional
+from urllib.parse import urlparse
 
 from .models import (ArtifactMeta, BatchSubmission, JobMeta, JobSubmission, ResultObject,
                      SCHEMA)
@@ -70,15 +72,29 @@ def push_shutdown(url: str, bearer: str, timeout: float = 5.0):
     except Exception:
         logger.info("shutdown push to superseded runner did not land (it will exit on lifetime)")
 
-def _http_push_json(url: str, payload: dict, bearer: str, timeout: float = 8.0) -> bool:
+def _http_push_json(url: str, payload: dict, bearer: str, timeout: float = 8.0,
+                    on_result=None) -> bool:
+    def _report(ok, http_status, error):
+        if on_result is not None:
+            try:
+                on_result(ok, http_status, error)
+            except Exception:
+                pass
     try:
         req = urllib.request.Request(
             url, data=json.dumps(payload).encode(), method="POST",
             headers={"Authorization": f"Bearer {bearer}", "Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return 200 <= resp.status < 300
+            ok = 200 <= resp.status < 300
+            _report(ok, resp.status, None if ok else "http_status")
+            return ok
+    except urllib.error.HTTPError as e:
+        logger.warning("push to %s failed: HTTPError: %s", url, e.code)
+        _report(False, e.code, "HTTPError")
+        return False
     except Exception as e:
         logger.warning("push to %s failed: %s: %s", url, e.__class__.__name__, str(e)[:120])
+        _report(False, None, e.__class__.__name__)
         return False
 
 class Store:
@@ -109,6 +125,12 @@ class Store:
         self.heartbeat_max_misses = int(os.getenv("HEARTBEAT_MAX_MISSES", "3"))         # consecutive misses -> reap
         self.reported_done_grace = float(os.getenv("REPORTED_DONE_GRACE_SECONDS", "600"))
         self.consumed_retention = float(os.getenv("CONSUMED_RETENTION_SECONDS", "1800"))  # keep results 30 min after consume
+        # ---- RAM-only debug ring. Never logged, never written to disk, never
+        # leaves the process except via the authenticated /desktop/debug route,
+        # and every record expires after DEBUG_RING_TTL_SECONDS (default 10 min). ----
+        self._debug_max = int(os.getenv("DEBUG_RING_MAX", "500"))
+        self._debug_ttl = float(os.getenv("DEBUG_RING_TTL_SECONDS", "600"))
+        self._debug_ring: deque = deque(maxlen=self._debug_max)
         self._heartbeat_window_start = 0.0
         self._heartbeat_due: Dict[int, float] = {}    # worker_id -> ping ts in current window
         self._heartbeat_done: set = set()             # pinged this window
@@ -164,6 +186,61 @@ class Store:
 
     def _wake(self):
         self.state_changed.set()
+
+    # ============ RAM-only debug ring ============
+    @staticmethod
+    def _hash_host(url) -> str:
+        try:
+            h = urlparse(str(url)).hostname or ""
+        except Exception:
+            h = ""
+        return hashlib.sha256(h.encode()).hexdigest()[:8] if h else ""
+
+    def _debug(self, kind: str, **fields):
+        """Append a debug record to the in-memory ring.
+
+        Hard rules: never logged, never persisted (RAM only), everything older
+        than the TTL is dropped on every call, and URLs are host-hashed so
+        ephemeral tunnel hostnames never appear anywhere off this process."""
+        if self._debug_ttl <= 0:
+            return
+        try:
+            t = now()
+            rec = {"ts": t, "age_s": 0.0, "event": kind}
+            for k, v in fields.items():
+                if k in ("url", "urls", "claimed_worker_url", "old_url") and v:
+                    if isinstance(v, list):
+                        v = [f"<{self._hash_host(u)}.h>" for u in v]
+                    else:
+                        v = f"<{self._hash_host(v)}.h>"
+                rec[k] = v
+            self._debug_ring.append(rec)
+            self._purge_debug(t)
+        except Exception:
+            pass   # the debug path must never break the relay
+
+    def _purge_debug(self, t: Optional[float] = None):
+        t = t if t is not None else now()
+        while self._debug_ring and (t - self._debug_ring[0].get("ts", 0.0)) > self._debug_ttl:
+            self._debug_ring.popleft()
+
+    def get_debug(self, limit: int = 200):
+        with self.lock:
+            self._purge_debug()
+            evts = list(self._debug_ring)[-max(1, min(int(limit), self._debug_max)):]
+            t = now()
+            out = []
+            for e in evts:
+                e = dict(e)
+                e["age_s"] = round(t - e.get("ts", t), 1)
+                e.pop("ts", None)
+                out.append(e)
+            return {"ttl_seconds": self._debug_ttl, "count": len(out),
+                    "maxlen": self._debug_max, "events": out}
+
+    def clear_debug(self):
+        with self.lock:
+            self._debug_ring.clear()
 
     # ============ crash recovery ============
     def _load_state(self):
@@ -252,16 +329,22 @@ class Store:
                 if n_queued:
                     logger.info("push tick: %d queued cell(s) but no claim formed (streak=%d)",
                                 n_queued, self._no_claim_streak)
+                    self._debug("push_no_claim", queued=n_queued, streak=self._no_claim_streak)
             return
         self._no_claim_streak = 0
         for job_id, worker_id, urls, payload in claimed:
             ok = False
+            used_url = urls[0]
             for u in urls:                       # tunnel failover: first 2xx wins
+                def _on_result(_ok, _status, _err, _u=u, _jid=job_id, _wid=worker_id):
+                    self._debug("push_attempt", job_id=_jid, worker_id=_wid, url=_u,
+                                ok=_ok, http_status=_status, error=_err)
                 if _http_push_json(u.rstrip("/") + "/job", payload, self.push_bearer,
-                                   timeout=8.0):
+                                   timeout=8.0, on_result=_on_result):
                     ok = True
+                    used_url = u
                     break
-            self._settle_push(job_id, worker_id, urls[0], ok)
+            self._settle_push(job_id, worker_id, used_url, ok)
 
     def _claim_for_push_locked(self, max_claims: int = 4):
         t = now()
@@ -278,7 +361,12 @@ class Store:
             w = self._pick_worker_locked(meta)
             if w is None:
                 self._push_next[jid] = t + 5.0     # no eligible runner yet — retry soon
+                self._debug("push_no_eligible_runner", job_id=jid, platform=meta.platform,
+                            runtime=meta.runtime,
+                            queued_ahead=sum(1 for m in self.jobs.values() if m.status == "queued"))
                 continue
+            self._debug("push_claim", job_id=jid, worker_id=w["worker_id"],
+                        platform=meta.platform, runtime=meta.runtime)
             payload = self._load_json(f"jobs/{jid}.json")
             if payload is None:
                 self._complete_cell_locked(meta, {
@@ -325,6 +413,28 @@ class Store:
                 logger.info("push skip worker %s: platform=%s runtime=%s inflight=%d failed=%d done=%s",
                             wid, env.get("platform"), meta.runtime, inflight,
                             self.push_failures.get(wid, 0), w.get("reported_done"))
+                self._debug("push_skip", worker_id=wid, platform=env.get("platform"),
+                            runtime=meta.runtime, inflight=inflight,
+                            failed=self.push_failures.get(wid, 0),
+                            done=bool(w.get("reported_done")))
+        if best is None:
+            for wid, w in self.workers.items():
+                if w.get("reported_done"):
+                    self._debug("push_skip_all", worker_id=wid, reason="reported_done")
+                elif self.push_failures.get(wid, 0) >= self.max_push_failures:
+                    self._debug("push_skip_all", worker_id=wid, reason="push_failures",
+                                failed=self.push_failures.get(wid, 0))
+                elif (w.get("environment") or {}).get("platform") != meta.platform:
+                    self._debug("push_skip_all", worker_id=wid, reason="platform",
+                                worker_platform=(w.get("environment") or {}).get("platform"),
+                                cell_platform=meta.platform)
+                elif meta.runtime not in set((w.get("environment") or {}).get("runtimes", [])):
+                    self._debug("push_skip_all", worker_id=wid, reason="runtime",
+                                runtime=meta.runtime)
+                else:
+                    ifl = sum(1 for j in self.jobs.values()
+                              if j.status == "claimed" and j.claimed_by == wid)
+                    self._debug("push_skip_all", worker_id=wid, reason="inflight", inflight=ifl)
         return best
 
     def claim_next(self, worker_id: int, url: str, limit: int = 1):
@@ -336,9 +446,12 @@ class Store:
             if not w or w.get("url") != url:
                 logger.info("claim_next worker %s: url mismatch or unknown generation (url_registered=%s)",
                             worker_id, bool(w and w.get("url")))
+                self._debug("pull_url_mismatch", worker_id=worker_id,
+                            known_worker=bool(w), url_match=bool(w and w.get("url") == url))
                 return None
             if w.get("reported_done"):
                 logger.info("claim_next worker %s: reported_done — returning []", worker_id)
+                self._debug("pull_reported_done", worker_id=worker_id)
                 return []
             self._expire_claims_locked()
             env = w.get("environment", {}) or {}
@@ -351,6 +464,8 @@ class Store:
             if limit <= 0:
                 logger.info("claim_next worker %s: limit=0 (inflight=%d, max=%s)",
                             worker_id, inflight, env.get("max_concurrent_jobs"))
+                self._debug("pull_limit_zero", worker_id=worker_id, inflight=inflight,
+                            max=env.get("max_concurrent_jobs"))
                 return out
             t = now()
             candidates = [(m.submitted_at, jid, m) for jid, m in self.jobs.items()
@@ -382,9 +497,14 @@ class Store:
             if out:
                 self._flush_state_locked()
                 self._event("cells_claimed", count=len(out), mode="pull", worker_id=worker_id)
+                self._debug("pull_claimed", worker_id=worker_id, count=len(out), remaining=remaining)
             if not out:
+                queued_total = sum(1 for m in self.jobs.values() if m.status == "queued")
                 logger.info("claim_next worker %s: 0 matchable queued cells (queued_total=%d)",
-                            worker_id, sum(1 for m in self.jobs.values() if m.status == "queued"))
+                            worker_id, queued_total)
+                claimed_other = sum(1 for m in self.jobs.values() if m.status == "claimed")
+                self._debug("pull_no_matchable", worker_id=worker_id, queued_total=queued_total,
+                            claimed_total=claimed_other)
             return out
 
     def _settle_push(self, job_id: str, worker_id: int, url: str, ok: bool):
@@ -407,6 +527,9 @@ class Store:
             fails = self.push_failures.get(worker_id, 0) + 1
             self.push_failures[worker_id] = fails
             self._push_next[job_id] = now() + min(60.0, 5.0 * (2 ** (fails - 1)))
+            self._debug("push_failed", job_id=job_id, worker_id=worker_id, fails=fails,
+                        backoff_s=min(60.0, 5.0 * (2 ** (fails - 1))),
+                        unresponsive=fails >= self.max_push_failures)
             if fails >= self.max_push_failures:
                 logger.error("worker %d marked unresponsive after %d consecutive push failures",
                              worker_id, fails)
@@ -474,6 +597,7 @@ class Store:
                 self._push_next[m.job_id] = 0.0
             self._flush_state_locked()
             self._event("batch_submitted", batch_id=batch_id, cells=len(cell_metas))
+            self._debug("batch_submitted", batch_id=batch_id, cells=len(cell_metas))
             self._wake()
             return self._batch_public_locked(batch_id)
 
@@ -507,6 +631,9 @@ class Store:
                     self._push_next.setdefault(jid, 0.0)
             self._flush_state_locked()
             self._event("worker_register", worker_id=worker_id, superseded=superseded)
+            self._debug("worker_register", worker_id=worker_id, urls=len(all_urls),
+                        superseded=superseded, pull_mode=bool(url.startswith("pull://")),
+                        platform=(environment or {}).get("platform"))
             self._wake()
             return self._worker_public(worker_id), (old_url if superseded else None)
 
@@ -571,6 +698,8 @@ class Store:
         meta.claim_deadline = None
         self.totals["completed"] += 1
         self._finalize_batches_locked()
+        self._debug("cell_complete", job_id=meta.job_id, category=(result or {}).get("category"),
+                    batch_id=meta.batch_id)
         self._flush_state_locked()
         self._event("cell_completed", job_id=meta.job_id, category=result.get("category"))
 
@@ -586,6 +715,7 @@ class Store:
                         self._abandon_cell_locked(meta, "worker reported done")
                         released.append(meta.job_id)
             self._flush_state_locked()
+            self._debug("worker_done", worker_id=worker_id, released=len(released))
             self._wake()
             return released
 
@@ -659,6 +789,8 @@ class Store:
                     w["heartbeat_failures"] = 0
                 else:
                     w["heartbeat_failures"] = int(w.get("heartbeat_failures", 0)) + 1
+                self._debug("heartbeat", worker_id=worker_id, ok=ok,
+                            failures=int(w.get("heartbeat_failures", 0)))
             self._event("worker_heartbeat", worker_id=worker_id, ok=ok)
             self._flush_state_locked()
             self._heartbeat_inflight.discard(worker_id)
@@ -689,6 +821,7 @@ class Store:
         logger.warning("reaped worker %s (%s); requeued %d claimed cell(s)",
                        worker_id, reason, len(released))
         self._event("worker_reaped", worker_id=worker_id, reason=reason, released=len(released))
+        self._debug("worker_reaped", worker_id=worker_id, reason=reason, released=len(released))
 
     def _abandon_cell_locked(self, meta: JobMeta, reason: str):
         if meta.retry_count >= self.max_retries:
