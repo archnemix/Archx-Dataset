@@ -163,13 +163,14 @@ never inspects content beyond path validation.
 - Toolchains per runner prebuilt (and `cloudflared`, pinned to `2026.11.2`):
   - linux: Python 3.10–3.14 base venvs (≥5 sets, rebuilt per generation), node-22,
     java-21, dotnet-6/8, rust-stable, gcc-14 (apt), nasm, ffmpeg, **go-1.23**
-    (setup-go), **swift-6** (swift-actions/setup-swift), **kotlin-2.1.10** (JetBrains
-    zip), **ruby-3.3** (setup-ruby), **php-8.3** (setup-php)
+    (setup-go), **swift-6** (official Swift 6.0.3 Ubuntu 24.04 tarball; the
+    swift-actions/setup-swift path was dropped after it failed in CI),
+    **kotlin-2.1.10** (JetBrains zip), **ruby-3.3** (setup-ruby), **php-8.3** (setup-php)
   - macos: same set (Swift via system Xcode, Go/Kotlin/GCC via brew, gcc@14 →
-    `gcc-14`)
+    `gcc-14`, .NET via setup-dotnet)
   - windows: Python venvs, node-22, java-21, dotnet-6/8, rust-stable, go-1.23,
-    swift-6 (setup-swift), kotlin-2.1.10 (JetBrains zip), ruby-3.3, php-8.3,
-    **no gcc-14** (mingw not wired — route C/C++ cells to linux/macOS)
+    kotlin-2.1.10 (JetBrains zip), ruby-3.3, php-8.3, **no swift-6 and no gcc-14**
+    (no trustworthy toolchain source — route swift/C/C++ cells to linux/macOS)
   - Native-execution proof per OS: `.github/workflows/toolchain_matrix.yml`
     (hello-world in every wired language; NOT the relay path).
 - **macOS**: 10× minute multiplier — cells should be OS-specific; linux is the

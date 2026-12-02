@@ -50,9 +50,26 @@ jobs:
         with:
           go-version: "1.23"
       - uses: dtolnay/rust-toolchain@stable
-      - uses: swift-actions/setup-swift@v2
-        with:
-          swift-version: "6.0.3"
+      - name: Install Swift 6.0.3
+        shell: bash
+        run: |
+          set -e
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            echo "swift-6 not wired on windows (no trustworthy toolchain source) - skipping"
+            exit 0
+          elif [ "$RUNNER_OS" = "macOS" ]; then
+            swift --version
+            exit 0
+          fi
+          sudo apt-get update
+          sudo apt-get install -y binutils gnupg2 libc6-dev libcurl4-openssl-dev libedit2 \
+            libgcc-13-dev libpython3-dev libstdc++-13-dev libxml2-dev libncurses-dev \
+            libz3-dev pkg-config tzdata unzip zlib1g-dev
+          curl -fsSL -o /tmp/swift.tar.gz https://download.swift.org/swift-6.0.3-release/ubuntu2404/swift-6.0.3-RELEASE/swift-6.0.3-RELEASE-ubuntu24.04.tar.gz
+          sudo mkdir -p /opt/swift
+          sudo tar -xzf /tmp/swift.tar.gz -C /opt/swift --strip-components=1
+          echo "/opt/swift/usr/bin" >> "$GITHUB_PATH"
+          /opt/swift/usr/bin/swift --version
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: "3.3"
@@ -102,7 +119,11 @@ jobs:
           rustc -O hello.rs -o hello_rust$EXE && ./hello_rust$EXE
 
           printf 'print("hello-swift")\n' > hello.swift
-          swiftc hello.swift -o hello_swift$EXE && ./hello_swift$EXE
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            echo "skip swift hello-world on windows (not wired)"
+          else
+            swiftc hello.swift -o hello_swift$EXE && ./hello_swift$EXE
+          fi
 
           printf 'fun main() { println("hello-kotlin") }\n' > hello.kt
           kotlinc hello.kt -include-runtime -d hello.jar && java -jar hello.jar
@@ -137,7 +158,7 @@ jobs:
           go version
           rustc --version
           cargo --version
-          swift --version
+          if [ "$RUNNER_OS" != "Windows" ]; then swift --version; else echo "swift not wired on windows"; fi
           kotlinc -version
           ruby --version
           php --version | head -1

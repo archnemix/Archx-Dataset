@@ -40,9 +40,10 @@ sample *provably* correct rather than presumed correct.
   (`space/projects/dataset_verification/languages.py`) > configured relay default
   (`DEFAULT_RUNTIME`; unset ⇒ 422, never silently wrong).
 - Toolchains wired on all three runners: Python 3.10–3.14 (≥5 recreatable base venvs per runner,
-  fresh copy per cell), Node 22, Java 21, .NET 6/8, Rust stable, Go 1.23, Swift 6, Kotlin 2.1.10,
-  Ruby 3.3, PHP 8.3. C/C++ (`gcc-14`) on Linux (apt) and macOS (brew gcc@14). See
-  `docs/relay-execution-architecture.md` §5 and `.github/workflows/toolchain_matrix.yml`.
+  fresh copy per cell), Node 22, Java 21, .NET 6/8, Rust stable, Go 1.23, Kotlin 2.1.10,
+  Ruby 3.3, PHP 8.3. Swift 6 on Linux (official tarball) and macOS (Xcode) — **not wired on
+  Windows**. C/C++ (`gcc-14`) on Linux (apt) and macOS (brew gcc@14) — not wired on Windows.
+  See `docs/relay-execution-architecture.md` §5 and `.github/workflows/toolchain_matrix.yml`.
 - Not wired yet (do not schedule): Haskell, Elixir, Lua, R, Julia, SQL/sqlite-3.
 
 ## Machine-readable layout

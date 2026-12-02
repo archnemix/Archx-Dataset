@@ -69,6 +69,10 @@ selection is expressed purely at the job/matrix level; there is no per-file swit
 3. the relay's `DEFAULT_RUNTIME` environment variable, if configured — otherwise the
    job is rejected `422` (mixed/unrecognizable files are never silently executed as
    the wrong language).
+Availability per OS: every tag above is wired on **linux**. On **macOS** every tag works
+too (`swift-6` via Xcode, `gcc-14` via brew). On **Windows**, `swift-6` and `gcc-14`
+(plus `.c/.cpp` cells generally) are **not wired**; cells requesting them would queue
+forever — route them to linux/macOS.
 Inference lives in ONE place: `space/projects/dataset_verification/languages.py`;
 the runner workflows (`RUNTIME_TAGS`), `config/runner_budget.yaml` and this table
 must stay in sync with it. Explicit tags always win and are not rewritten.

@@ -77,7 +77,8 @@ cannot be held to the same gate chain. Depth is chosen by **domain × language t
 **Toolchain wiring status (2026-12-02)** — this table is the *target*, not the current
 fleet. Wired today (all three OSes unless noted; built by `.github/workflows/runner_*.yml`
 and proven by `.github/workflows/toolchain_matrix.yml`): Python 3.10–3.14, Node 22,
-Java 21, .NET 6/8, Rust stable, Go 1.23, Swift 6, Kotlin 2.1.10, Ruby 3.3, PHP 8.3,
+Java 21, .NET 6/8, Rust stable, Go 1.23, Kotlin 2.1.10, Ruby 3.3, PHP 8.3,
+Swift 6 (Linux via official tarball, macOS via Xcode — **not wired on Windows**),
 C/C++ `gcc-14` (Linux + macOS only; Windows has no C/C++ toolchain wired).
 NOT wired — do not schedule cells until the runners build them: Haskell (ghc-9),
 Elixir 1.17, Lua 5.4, R 4.4, Julia 1.10, SQL (sqlite-3). Cells against unwired
