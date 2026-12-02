@@ -18,7 +18,7 @@ sample *provably* correct rather than presumed correct.
 
 ## Tooling
 - `space/` — relay v4 (push delivery, crash-safe, hybrid pull backstop) + `space/tests/`
-- `.github/workflows/space_deploy.yml` — push `space/` → Hugging Face Space on change (keyless, Trusted Publishers)
+- `.github/workflows/space_deploy.yml` — push to `main` touching `space/` → Hugging Face Space (keyless, Trusted Publishers)
 - `.github/workflows/deploy_space.yml` — legacy manual deploy (workflow_dispatch only; needs `HF_SPACES_TOKEN`)
 - `.github/workflows/agent_gate.yml` — per-agent-branch fast gate (no secrets, contents:read)
 - `tools/ci/guard_no_data.py` — diff guard: no dataset content / secrets into Git
@@ -33,7 +33,7 @@ sample *provably* correct rather than presumed correct.
 - `config/runner_budget.yaml` — 5-runner fleet budget + runtime tag matrix
 - `schema/`, `profiles/`, `categories/`, `quotas/` — category registry & verification depths
 
-## Runner & language wiring (as of this branch)
+## Runner & language wiring (on `main`)
 - Runner ID reservation (permanent once submitted): **linux 1–20, macOS 21–40, Windows 41–50**.
   The relay rejects registration of any ID outside these ranges or paired with the wrong OS (422).
 - Runtime selection per job: explicit `runtime` tag > inference from file extensions

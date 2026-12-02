@@ -1,6 +1,6 @@
 # The Gold Standard for a Verified Python Dataset (Archx-Dataset Design Doc)
 
-Status: Draft v1 · 2026-11-26 · Branch `arena/b91f5e74-archx-dataset`
+Status: Draft v1 · 2026-11-26 · Branch `main`
 
 This document defines what "top of the line" means for a **verified Python dataset**,
 what it must contain, how it must be structured, and the rules every sample must pass

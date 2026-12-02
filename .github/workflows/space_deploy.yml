@@ -1,9 +1,13 @@
 # Deploy the Archx Relay Space (api-relay/api_relay) from this repository.
 #
 # Keyless: the Space's Trusted Publishers (GitHub Actions → repo
-# archnemix/Archx-Dataset, ref refs/heads/arena/b91f5e74-archx-dataset) lets the
-# hf CLI exchange the job's OIDC token for a short-lived Hub token. No HF_TOKEN
-# is stored anywhere. See https://huggingface.co/docs/hub/trusted-publishers.
+# archnemix/Archx-Dataset, ref refs/heads/main) lets the hf CLI exchange the
+# job's OIDC token for a short-lived Hub token. No HF_TOKEN is stored anywhere.
+# See https://huggingface.co/docs/hub/trusted-publishers.
+# IMPORTANT: the Space's Trusted Publisher entry must name refs/heads/main —
+# it was pinned to the retired arena/b91f5e74-archx-dataset branch; until the
+# Space owner updates it, the OIDC exchange 403s at the upload step and the
+# manual deploy_space.yml remains the fallback.
 #
 # What ships: space/Dockerfile, requirements.txt, main.py, projects/, tests/,
 # and a Space card = space/README.md + the existing YAML frontmatter (kept
@@ -14,7 +18,7 @@ name: space-deploy
 
 on:
   push:
-    branches: [arena/b91f5e74-archx-dataset]
+    branches: [main]
     paths:
       - "space/**"
       - ".github/workflows/space_deploy.yml"
@@ -74,7 +78,7 @@ jobs:
       - name: Upload to the Space (keyless, via Trusted Publishers)
         env:
           HF_OIDC_RESOURCE: spaces/api-relay/api_relay
-        run: hf upload api-relay/api_relay /tmp/space-dist . --repo-type space --commit-message "CI deploy from ${GITHUB_SHA::7} (archx round-trip branch)"
+        run: hf upload api-relay/api_relay /tmp/space-dist . --repo-type space --commit-message "CI deploy from ${GITHUB_SHA::7} (main)"
       - name: Wait for the Space to answer /health
         run: |
           for i in $(seq 1 40); do

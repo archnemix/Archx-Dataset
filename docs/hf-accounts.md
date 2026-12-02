@@ -28,4 +28,7 @@ Setup checklist:
       `RUNNER_API_KEY`, `AGENT_API_KEY`
 - [ ] GitHub variables: `RELAY_URL=https://<space-host>.hf.space/dataset_verification`,
       `ARCHNEMIX_BUCKET=Archnemix/Archx-Dataset`
+- [ ] Space **Trusted Publishers**: one GitHub Actions entry — repo
+      `archnemix/Archx-Dataset`, ref `refs/heads/main` (previously pinned to the
+      retired round-trip branch; without this the keyless deploy 403s)
 - [ ] Full walkthrough with verification curls: `docs/deploy.md`

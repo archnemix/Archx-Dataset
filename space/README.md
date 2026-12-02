@@ -100,8 +100,9 @@ If the Space runs out of disk, jobs fail loudly (`infra_failure`) — never sile
 ## Deploy
 See **`../docs/deploy.md`** — the exact from-scratch runbook (secrets reset →
 Persistent Storage → secrets → deploy → verify → pilot). Short version:
-`.github/workflows/space_deploy.yml` pushes this directory to the HF Space on change
-(keyless, Trusted Publishers); the legacy `deploy_space.yml` is manual-only;
+`.github/workflows/space_deploy.yml` pushes this directory to the HF Space on
+pushes to `main` that touch `space/` (keyless, Trusted Publishers; the Space must
+trust `refs/heads/main`); the legacy `deploy_space.yml` is manual-only;
 the Space needs exactly two secrets (`AGENT_API_KEY`, `RUNNER_API_KEY`) and
 Persistent Storage mounted at `/data`.
 
