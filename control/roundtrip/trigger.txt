@@ -13,3 +13,4 @@ detailed-test v13 1796205202 — 3-OS retrigger (linux/windows runner perms fixe
 detailed-test v14 1796205338 — 3-OS retrigger (traced runner logs published for linux/windows)
 detailed-test v15 1796205522 — 3-OS retrigger (runner toolchain tags honest)
 detailed-test v16 1796206761 — 3-OS retrigger (smoke platform-selection fixed; debug ring capture enabled)
+detailed-test v17 1796208408 — 3-OS full-blown test (platform-tag collision FIXED; retrigger after Space redeploy)
