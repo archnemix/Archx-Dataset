@@ -12,7 +12,8 @@ semantics, expiry/requeue, and load:
  4. duplicate /job delivery to a runner intake -> 202/202, duplicate flag,
     cell executed exactly once (counter file)
  5. duplicate /worker/result on a completed cell -> already_recorded; batch counted once
- 6. duplicate /worker/artifact (same job+path+sha256) -> same artifact_id, no second copy
+ 5b. mixed-case platform ('Linux') registration still matches lowercase cells (GitHub-hosted
+    runners export RUNNER_OS='Linux'/'Windows'/'macOS' by default; the relay must not miss)
  7. SURGE: one batch, 10 cells (1 platform x 1 runtime x 10 stdin cases),
     3 REAL workers x 1 slot -> all 10 complete exactly once, 10 unique artifacts
     byte-verified, batch finalizes once
@@ -54,6 +55,7 @@ DONE_PORT = 8836
 AFTER_DONE_PORT = 8837
 SUPERSEDE_BH_PORT = 8848
 DUPE2_BH_PORT = 8849
+MIXEDCASE_BH_PORT = 8851
 
 ENV = dict(os.environ, PERSIST_DIR=PERSIST_DIR,
            RUNNER_API_KEY="runner-key", AGENT_API_KEY="agent-key",
@@ -386,6 +388,32 @@ def main():
         print(f"  FAIL  duplicate result/artifact: {e}")
     bh_dupe2.stop()
     retire(91, "http://127.0.0.1:9")
+
+    # ---------- 5b. mixed-case platform registration matches lowercase cells ----------
+    print("5b. mixed-case platform ('Linux') registration matches lowercase cells")
+    mixed_batch = {
+        "batch_id": "batch_detail_mixedcase",
+        "jobs": [{"job_id": "job_mixedcase", "platform": "linux", "runtime": "python-3.12",
+                  "files": {"main.py": "print('mixed-ok')\n"},
+                  "entry_point": "python main.py", "timeout": 15}],
+    }
+    req("POST", "/desktop/batch", mixed_batch)
+    bh_mc = BlackHole(MIXEDCASE_BH_PORT)
+    try:
+        req("POST", "/worker/register",
+            {"worker_id": 95, "url": f"http://127.0.0.1:{MIXEDCASE_BH_PORT}",
+             "environment": {"platform": "Linux", "os_version": "ubuntu-test",
+                             "runtimes": ["python-3.12"], "max_concurrent_jobs": 1}},
+            key="runner-key")
+        wait_for(lambda: "/job" in bh_mc.records, 45,
+                 "cell pushed to mixed-case-registered worker", interval=1.0)
+        ok.append("mixed-case platform registration matches lowercase cells")
+        print("  PASS  mixed-case platform registration matches lowercase cells")
+    except Exception as e:
+        fail.append(("mixed-case platform registration", e))
+        print(f"  FAIL  mixed-case platform registration: {e}")
+    bh_mc.stop()
+    retire(95, f"http://127.0.0.1:{MIXEDCASE_BH_PORT}")
 
     # ---------- 7. SURGE: 10 cells, 3 real workers x 1 slot ----------
     print("7. surge: 10 cells, 3 workers x 1 slot")

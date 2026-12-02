@@ -398,7 +398,7 @@ class Store:
             if w.get("pull_mode"):
                 continue   # polls /worker/next instead of receiving pushes
             env = w.get("environment", {})
-            if env.get("platform") != meta.platform:
+            if str(env.get("platform", "")).lower() != str(meta.platform).lower():
                 continue
             if meta.runtime not in set(env.get("runtimes", [])):
                 continue
@@ -424,7 +424,7 @@ class Store:
                 elif self.push_failures.get(wid, 0) >= self.max_push_failures:
                     self._debug("push_skip_all", worker_id=wid, reason="push_failures",
                                 failed=self.push_failures.get(wid, 0))
-                elif (w.get("environment") or {}).get("platform") != meta.platform:
+                elif str((w.get("environment") or {}).get("platform", "")).lower() != str(meta.platform).lower():
                     self._debug("push_skip_all", worker_id=wid, reason="platform",
                                 worker_platform=(w.get("environment") or {}).get("platform"),
                                 cell_platform=meta.platform)
@@ -474,7 +474,7 @@ class Store:
             for _, jid, meta in candidates:
                 if len(out) >= limit:
                     break
-                if env.get("platform") != meta.platform:
+                if str(env.get("platform", "")).lower() != str(meta.platform).lower():
                     continue
                 if meta.runtime not in runtimes:
                     continue

@@ -67,7 +67,13 @@ from pathlib import Path
 RELAY_URL = os.environ.get("RELAY_URL", "").rstrip("/")
 RUNNER_API_KEY = os.environ.get("RUNNER_API_KEY", "")
 RUNNER_ID = int(os.environ.get("RUNNER_ID", "1"))
-RUNNER_OS = os.environ.get("RUNNER_OS", sys.platform)
+# GitHub-hosted runners export a built-in RUNNER_OS ("Linux" / "Windows" /
+# "macOS") which can reach this process instead of the workflow's lowercase
+# value. Normalize once here so registration always uses the same
+# lowercase tag the relay and the smoke tests expect.
+RUNNER_OS = os.environ.get("RUNNER_OS", sys.platform).strip().lower()
+if RUNNER_OS.startswith("darwin"):
+    RUNNER_OS = "macos"
 RUNNER_PORT = int(os.environ.get("RUNNER_PORT", "8788"))
 CLOUDFLARED_BIN = os.environ.get("CLOUDFLARED_BIN", "cloudflared")
 RUNNER_MODE = os.environ.get("RUNNER_MODE", "hybrid").lower()   # hybrid | pull | push
