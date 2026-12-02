@@ -9,6 +9,8 @@ name: runner-linux
 # The 6-hour generation ends, a new one registers, and the relay pushes /shutdown
 # to the old tunnels.
 on:
+  push:
+    paths: ["control/roundtrip/trigger.txt"]
   schedule:
     - cron: "0 */5 * * *"
   workflow_dispatch:

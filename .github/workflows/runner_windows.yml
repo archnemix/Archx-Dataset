@@ -4,6 +4,8 @@ name: runner-windows
 # Hybrid mode (default): 3 quick tunnels, one intake port each (8788-8790)
 # + a gentle 60s pull backstop. See runner_linux.yml header.
 on:
+  push:
+    paths: ["control/roundtrip/trigger.txt"]
   schedule:
     - cron: "10 */5 * * *"
   workflow_dispatch:

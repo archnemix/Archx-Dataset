@@ -11,16 +11,6 @@ name: relay-smoke
 # set/unset-style booleans only, never the config values themselves.
 on:
   workflow_dispatch:
-    inputs:
-      platform:
-        description: "Worker platform to wait for (linux|windows|macos)"
-        required: false
-        default: "macos"
-        type: choice
-        options:
-          - linux
-          - windows
-          - macos
   push:
     paths: ["control/roundtrip/trigger.txt"]
 
@@ -28,28 +18,32 @@ permissions:
   contents: write
 
 concurrency:
-  group: relay-smoke
+  group: relay-smoke-${{ matrix.platform }}
   cancel-in-progress: false
 
 jobs:
   smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [linux, windows, macos]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
-      - name: Round-trip smoke (waits for macOS worker, submits, verifies)
+      - name: Round-trip smoke (waits for its platform's worker, submits, verifies)
         shell: bash {0}
         env:
           RELAY_URL: ${{ vars.RELAY_URL || secrets.RELAY_URL }}
           AGENT_API_KEY: ${{ secrets.AGENT_API_KEY }}
           SMOKE_WORKER_WAIT_SECONDS: "900"
-          SMOKE_WORKER_PLATFORM: ${{ inputs.platform || 'macos' }}
+          SMOKE_WORKER_PLATFORM: ${{ matrix.platform }}
         run: |
           mkdir -p control/roundtrip/results
-          python3 tools/smoke/relay_roundtrip.py > "control/roundtrip/results/relay-smoke-${GITHUB_RUN_ID}.log" 2>&1
+          python3 tools/smoke/relay_roundtrip.py > "control/roundtrip/results/relay-smoke-${GITHUB_RUN_ID}-${SMOKE_WORKER_PLATFORM}.log" 2>&1
           rc=$?
-          cat "control/roundtrip/results/relay-smoke-${GITHUB_RUN_ID}.log"
+          cat "control/roundtrip/results/relay-smoke-${GITHUB_RUN_ID}-${SMOKE_WORKER_PLATFORM}.log"
           exit $rc
 
       - name: Fetch Space debug ring (RAM-only snapshot; never fails the job)
@@ -60,7 +54,7 @@ jobs:
         shell: bash {0}
         run: |
           mkdir -p control/roundtrip/results
-          out="control/roundtrip/results/debug-smoke-${GITHUB_RUN_ID}.json"
+          out="control/roundtrip/results/debug-smoke-${GITHUB_RUN_ID}-${{ matrix.platform }}.json"
           if [ -z "$RELAY_URL" ] || [ -z "$RUNNER_API_KEY" ]; then
             echo '{"error": "RELAY_URL or RUNNER_API_KEY not set — debug ring not captured"}' > "$out"
             exit 0
@@ -84,7 +78,7 @@ jobs:
             echo "nothing to publish"
             exit 0
           fi
-          git commit -q -m "roundtrip: relay-smoke log for run ${GITHUB_RUN_ID}"
+          git commit -q -m "roundtrip: relay-smoke (${{ matrix.platform }}) log for run ${GITHUB_RUN_ID}"
           for i in 1 2 3 4; do
             git pull --rebase origin "$BRANCH" && git push origin "HEAD:$BRANCH" && exit 0
             sleep 5
