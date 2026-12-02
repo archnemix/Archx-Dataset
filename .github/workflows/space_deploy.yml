@@ -1,0 +1,85 @@
+# Deploy the Archx Relay Space (api-relay/api_relay) from this repository.
+#
+# Keyless: the Space's Trusted Publishers (GitHub Actions → repo
+# archnemix/Archx-Dataset, ref refs/heads/arena/b91f5e74-archx-dataset) lets the
+# hf CLI exchange the job's OIDC token for a short-lived Hub token. No HF_TOKEN
+# is stored anywhere. See https://huggingface.co/docs/hub/trusted-publishers.
+#
+# What ships: space/Dockerfile, requirements.txt, main.py, projects/, tests/,
+# and a Space card = space/README.md + the existing YAML frontmatter (kept
+# identical to the live card). Nothing is deleted from the Space repo.
+# ./persist stays ephemeral-ish: Dockerfile sets PERSIST_DIR=/data/relay
+# (bucket mounted read-write at /data) — state survives rebuilds there.
+name: space-deploy
+
+on:
+  push:
+    branches: [arena/b91f5e74-archx-dataset]
+    paths:
+      - "space/**"
+      - ".github/workflows/space_deploy.yml"
+  workflow_dispatch:
+
+permissions:
+  id-token: write   # required for the OIDC → Hub token exchange
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install deps
+        run: pip install "fastapi>=0.115" "uvicorn[standard]>=0.30" "pydantic>=2.7" httpx
+      - name: Detailed test (11/11 required)
+        run: python space/tests/detailed_test.py
+      - name: End-to-end test
+        run: python space/tests/e2e_test.py
+      - name: Heartbeat test
+        run: python space/tests/heartbeat_test.py
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Assemble publish tree (code only; card regenerated from space/README.md)
+        run: |
+          set -e
+          rm -rf /tmp/space-dist && mkdir -p /tmp/space-dist
+          cp space/Dockerfile space/requirements.txt space/main.py /tmp/space-dist/
+          cp -a space/projects space/tests /tmp/space-dist/
+          find /tmp/space-dist -name __pycache__ -type d -exec rm -rf {} +
+          {
+            echo '---'
+            echo 'title: API RELAY'
+            echo 'sdk: docker'
+            echo 'emoji: 📊'
+            echo 'colorFrom: green'
+            echo 'colorTo: yellow'
+            echo "short_description: 'A relay for coordinative '"
+            echo '---'
+            cat space/README.md
+          } > /tmp/space-dist/README.md
+          ls -la /tmp/space-dist
+      - name: Install the hf CLI
+        run: |
+          curl -LsSf https://hf.co/cli/install.sh | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Upload to the Space (keyless, via Trusted Publishers)
+        env:
+          HF_OIDC_RESOURCE: spaces/api-relay/api_relay
+        run: hf upload api-relay/api_relay /tmp/space-dist . --repo-type space --commit-message "CI deploy from ${GITHUB_SHA::7} (archx round-trip branch)"
+      - name: Wait for the Space to answer /health
+        run: |
+          for i in $(seq 1 40); do
+            code=$(curl -s -o /tmp/health.json -w "%{http_code}" "https://api-relay-api_relay.hf.space/health" || true)
+            echo "attempt $i: HTTP $code $(cat /tmp/health.json 2>/dev/null | head -c 200)"
+            if [ "$code" = "200" ]; then exit 0; fi
+            sleep 15
+          done
+          echo "Space did not answer /health with 200 in time — check the Space page for build status"
+          exit 1
