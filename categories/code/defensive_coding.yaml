@@ -1,0 +1,34 @@
+id: code.defensive_coding
+version: 1.0.0
+domain: code
+task_family: hardening
+name: Defensive coding and input hardening
+description: "Take working-but-fragile code to production-grade: validation, sanitization, error handling, safe defaults, resource hygiene."
+languages:
+  - {id: python, tier: T1, toolchain: cpython-3.12, min_exec_depth: matrix_3os}
+  - {id: javascript, tier: T1, toolchain: node-22, min_exec_depth: matrix_3os}
+  - {id: java, tier: T1, toolchain: temurin-21, min_exec_depth: matrix_3os}
+  - {id: go, tier: T1, toolchain: go-1.23, min_exec_depth: matrix_3os}
+  - {id: rust, tier: T1, toolchain: stable, min_exec_depth: matrix_3os}
+verification_profile: exec_3os
+oracle: generated_mutation_tested
+difficulty_ladder: [input_validation, injection_safety, error_taxonomy, resource_limits, encoding_edge_cases, adversarial_input_corpus, fail_safe_defaults]
+capabilities: [security_hygiene, validation, sanitization, error_handling]
+sources:
+  - kind: oss_pre_hardening_post_hardening_pairs
+    share_cap: 0.5
+    license_allowlist: [MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC]
+  - kind: synthetic_hardening
+    share_cap: 0.5
+quota:
+  python: {input_validation: 1000, injection_safety: 800, error_taxonomy: 800, adversarial_input_corpus: 500}
+  javascript: {input_validation: 600, injection_safety: 600}
+  java: {input_validation: 500, injection_safety: 400}
+splits: {train: 0.9, eval: 0.07, dev: 0.03}
+decontamination:
+  against: [humaneval, bigcodebench, livecodebench]
+  max_ngram_overlap: 0.0
+temporality: {snapshot_pinned: true, reverify_every_days: 120, volatility: slow}
+output_format: {style: chat_instruct, max_context_tokens: 16384, supports_multiturn: false}
+constraints: {pii_scan: true, secret_scan: true, template_share_cap: 0.05, max_source_share: 0.05, negative_samples_allowed: true}
+notes: Each sample ships adversarial input corpus used by the tests; paired vulnerable->hardened diffs allowed and labeled.

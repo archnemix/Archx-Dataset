@@ -1,0 +1,32 @@
+id: code.project_level
+version: 1.0.0
+domain: code
+task_family: repo_task
+name: Project-level (multi-file) code handling
+description: "Repository-scale tasks: cross-file features, refactors, migrations, dependency upgrades. Context up to 128k tokens."
+languages:
+  - {id: python, tier: T1, toolchain: cpython-3.12, min_exec_depth: matrix_3os}
+  - {id: typescript, tier: T1, toolchain: node-22, min_exec_depth: matrix_3os}
+  - {id: go, tier: T1, toolchain: go-1.23, min_exec_depth: matrix_3os}
+verification_profile: exec_3os
+oracle: origin_ci
+difficulty_ladder: [two_file_feature, cross_module_refactor, dependency_upgrade, config_migration, test_suite_extension, interface_evolution]
+capabilities: [large_context, cross_file_reasoning, migration, refactoring]
+sources:
+  - kind: oss_merged_feature_prs
+    share_cap: 0.7
+    license_allowlist: [MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC]
+    filters: {require_green_ci: true, min_files_changed: 2, max_files_changed: 40}
+  - kind: synthetic_project_tasks
+    share_cap: 0.3
+quota:
+  python: {two_file_feature: 400, cross_module_refactor: 300, dependency_upgrade: 200, test_suite_extension: 200}
+  typescript: {two_file_feature: 200, cross_module_refactor: 150}
+splits: {train: 0.85, eval: 0.1, dev: 0.05}
+decontamination:
+  against: [swe_bench, swe_bench_verified]
+  max_ngram_overlap: 0.0
+temporality: {snapshot_pinned: true, reverify_every_days: 90, volatility: slow}
+output_format: {style: multiturn_agent, max_context_tokens: 131072, supports_multiturn: true}
+constraints: {pii_scan: true, secret_scan: true, template_share_cap: 0.05, max_source_share: 0.05, negative_samples_allowed: false}
+notes: Full repo snapshot or content-addressed file references; task statement never quotes the fix; evaluation = CI suite + regression suite.

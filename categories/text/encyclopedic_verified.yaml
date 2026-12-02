@@ -1,0 +1,31 @@
+id: text.encyclopedic_verified
+version: 1.0.0
+domain: text
+task_family: knowledge
+name: Web-verified encyclopedic & instructional text
+description: General knowledge documents where every factual claim is verified against >=2 independent web sources with citations.
+languages:
+  - {id: en, tier: T1}
+  - {id: es, tier: T2}
+  - {id: fr, tier: T2}
+  - {id: de, tier: T2}
+verification_profile: claim_web
+oracle: claim_citations
+difficulty_ladder: [single_fact, multi_hop, technical_reference, how_to, comparison, synthesis]
+capabilities: [factual_qa, explanation, instruction_following]
+sources:
+  - kind: curated_authoritative_web
+    share_cap: 0.7
+    license_allowlist: [public_domain_us, cc0, cc_by, cc_by_sa, fair_use_summary]
+  - kind: synthetic_verified_from_sources
+    share_cap: 0.3
+splits: {train: 0.9, eval: 0.07, dev: 0.03}
+quota:
+  en: {single_fact: 4000, multi_hop: 2000, technical_reference: 2000, how_to: 1500}
+decontamination:
+  against: [mmlu, triviaqa, natural_questions, webquestions]
+  max_ngram_overlap: 0.05
+temporality: {snapshot_pinned: false, reverify_every_days: 60, volatility: slow, expires_at: "2027-05-26"}
+output_format: {style: chat_instruct, max_context_tokens: 32768, supports_multiturn: false}
+constraints: {pii_scan: true, secret_scan: true, template_share_cap: 0.05, max_source_share: 0.01, negative_samples_allowed: false}
+notes: Volatile claims (prices, versions, officeholders) excluded or stamped valid-by; ≥95% claims must carry 2 resolving citations; docs re-verified every 60 days.

@@ -1,0 +1,3 @@
+[smoke 12:29:32] relay host: <redacted>.hf.space
+[smoke 12:29:32] waiting up to 900s for an online macos worker…
+[smoke 12:29:32] HTTP 404 on GET /desktop/status: {"detail":"Not Found"}

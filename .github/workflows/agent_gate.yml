@@ -1,0 +1,61 @@
+name: agent-gate
+
+# Fast, cheap gate for every agent branch. No heavy compute, no secrets, no HF access.
+# Heavy verification happens ONLY via the relay (never here, never per-branch).
+on:
+  push:
+    branches:
+      - "agent/**"
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install validators
+        run: pip install --no-cache-dir pyyaml jsonschema
+
+      - name: Guard — no dataset content or secrets in the diff
+        run: python tools/ci/guard_no_data.py origin/main HEAD
+
+      - name: Validate changed category manifests & YAML
+        run: |
+          python - <<'EOF'
+          import json, glob, sys, yaml, jsonschema
+          ok = True
+          schema = json.load(open('schema/category.schema.json'))
+          for f in glob.glob('categories/**/*.yaml', recursive=True) + glob.glob('profiles/*.yaml') + glob.glob('quotas/*.yaml'):
+              try:
+                  d = yaml.safe_load(open(f))
+                  if f.startswith('categories/'):
+                      jsonschema.validate(d, schema)
+              except Exception as e:
+                  ok = False
+                  print("INVALID", f, "->", e)
+          sys.exit(0 if ok else 1)
+          EOF
+
+      - name: Scrub changed text files
+        run: |
+          git diff --name-only origin/main..HEAD | tr '\n' '\0' | \
+            xargs -0 -r python tools/sync/scrub.py || exit 1
+
+      - name: Tooling imports cleanly
+        run: python -m py_compile tools/sync/*.py tools/ci/*.py tools/agent/*.py tools/runner/*.py space/projects/dataset_verification/*.py space/main.py

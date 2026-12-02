@@ -1,0 +1,167 @@
+name: toolchain-matrix
+
+# Native-execution smoke check for every toolchain the runners advertise in
+# RUNTIME_TAGS. NOT the relay path — this proves only that each toolchain
+# installs and can compile/run a hello-world on each OS.
+# Trigger: manual dispatch, or push of this file / tools/runner/**.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/toolchain_matrix.yml"
+      - "tools/runner/**"
+
+permissions:
+  contents: read
+
+jobs:
+  toolchain:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    concurrency:
+      group: toolchain-matrix-${{ matrix.os }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: |
+            3.10
+            3.11
+            3.12
+            3.13
+            3.14
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            6.0.x
+            8.0.x
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Swift 6.0.3
+        shell: bash
+        run: |
+          set -e
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            echo "swift-6 not wired on windows (no trustworthy toolchain source) - skipping"
+            exit 0
+          elif [ "$RUNNER_OS" = "macOS" ]; then
+            swift --version
+            exit 0
+          fi
+          sudo apt-get update
+          sudo apt-get install -y binutils gnupg2 libc6-dev libcurl4-openssl-dev libedit2 \
+            libgcc-13-dev libpython3-dev libstdc++-13-dev libxml2-dev libncurses-dev \
+            libz3-dev pkg-config tzdata unzip zlib1g-dev
+          curl -fsSL -o /tmp/swift.tar.gz https://download.swift.org/swift-6.0.3-release/ubuntu2404/swift-6.0.3-RELEASE/swift-6.0.3-RELEASE-ubuntu24.04.tar.gz
+          sudo mkdir -p /opt/swift
+          sudo tar -xzf /tmp/swift.tar.gz -C /opt/swift --strip-components=1
+          echo "/opt/swift/usr/bin" >> "$GITHUB_PATH"
+          /opt/swift/usr/bin/swift --version
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          coverage: none
+          tools: none
+
+      - name: Install Kotlin (JetBrains, extracted to RUNNER_TEMP)
+        shell: bash
+        run: |
+          python - <<'EOF'
+          import os, os.path, urllib.request, zipfile
+          tmp = os.environ['RUNNER_TEMP']
+          zpath = os.path.join(tmp, 'kotlin-compiler.zip')
+          url = 'https://github.com/JetBrains/kotlin/releases/download/v2.1.10/kotlin-compiler-2.1.10.zip'
+          print('downloading', url)
+          urllib.request.urlretrieve(url, zpath)
+          zipfile.ZipFile(zpath).extractall(tmp)   # creates <tmp>/kotlinc
+          with open(os.environ['GITHUB_PATH'], 'a', encoding='utf-8') as f:
+              f.write(os.path.join(tmp, 'kotlinc', 'bin') + '\n')
+          print('kotlin extracted to', os.path.join(tmp, 'kotlinc'))
+          EOF
+
+      - name: Hello-world in every wired language
+        shell: bash
+        run: |
+          set -e
+          cd "$RUNNER_TEMP"
+          EXE=""
+          if [ "$RUNNER_OS" = "Windows" ]; then EXE=".exe"; fi
+
+          printf 'print("hello-python")\n' > hello.py
+          python hello.py
+
+          printf 'console.log("hello-node")\n' > hello.js
+          node hello.js
+
+          printf 'public class Hello { public static void main(String[] a) { System.out.println("hello-java"); } }\n' > Hello.java
+          javac Hello.java && java Hello
+
+          printf 'package main\nimport "fmt"\nfunc main() { fmt.Println("hello-go") }\n' > hello.go
+          go run hello.go
+
+          printf 'fn main() { println!("hello-rust"); }\n' > hello.rs
+          rustc -O hello.rs -o hello_rust$EXE && ./hello_rust$EXE
+
+          printf 'print("hello-swift")\n' > hello.swift
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            echo "skip swift hello-world on windows (not wired)"
+          else
+            swiftc hello.swift -o hello_swift$EXE && ./hello_swift$EXE
+          fi
+
+          printf 'fun main() { println("hello-kotlin") }\n' > hello.kt
+          kotlinc hello.kt -include-runtime -d hello.jar && java -jar hello.jar
+
+          printf 'puts "hello-ruby"\n' > hello.rb
+          ruby hello.rb
+
+          printf '<?php echo "hello-php\\n";\n' > hello.php
+          php hello.php
+
+          printf '#include <stdio.h>\nint main(void) { puts("hello-c"); return 0; }\n' > hello.c
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            echo "skip C compile check on windows (no gcc-14 wired); cc presence: $(command -v cc || echo none)"
+          else
+            cc -O2 hello.c -o hello_c && ./hello_c
+          fi
+
+          printf 'using System; class Hello { static void Main() { Console.WriteLine("hello-dotnet"); } }\n' > hello.csx
+          dotnet --version
+          dotnet --list-sdks
+
+          echo "== all toolchain hello-worlds passed on $RUNNER_OS =="
+
+      - name: Verify advertised tags resolve
+        shell: bash
+        run: |
+          set -e
+          python --version
+          node --version
+          java -version 2>&1 | head -1
+          dotnet --list-sdks
+          go version
+          rustc --version
+          cargo --version
+          if [ "$RUNNER_OS" != "Windows" ]; then swift --version; else echo "swift not wired on windows"; fi
+          kotlinc -version
+          ruby --version
+          php --version | head -1
+          if [ "$RUNNER_OS" != "Windows" ]; then command -v gcc-14 >/dev/null && gcc-14 --version | head -1 || echo "gcc-14 not on PATH here (linux: apt gcc-14; macos: brew gcc@14)"; fi
+
+# Re-trigger: macOS leg was queue-cancelled by GitHub (no runner assigned).

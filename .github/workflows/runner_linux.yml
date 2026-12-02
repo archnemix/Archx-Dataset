@@ -1,0 +1,146 @@
+name: runner-linux
+
+# Archx v4 verification runner — Linux. NO HF_TOKEN by design.
+# Hybrid mode (default): the worker opens 3 cloudflared quick tunnels, each on its
+# OWN intake port (8788-8790), and registers all of them; the relay PUSHES jobs to
+# the first reachable tunnel and fails over to the next. A gentle 60s pull backstop
+# (pull is NOT the primary path — HF may flag bot-like polling) drains anything the
+# push path misses.
+# The 6-hour generation ends, a new one registers, and the relay pushes /shutdown
+# to the old tunnels.
+on:
+  push:
+    paths: ["control/roundtrip/trigger.txt"]
+  schedule:
+    - cron: "0 */5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write  # publishes the runner log to the branch (same pattern as runner-macos)
+
+concurrency:
+  group: runner-linux
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install system toolchains
+        shell: bash {0}
+        run: |
+          mkdir -p control/roundtrip/results
+          set -o pipefail
+          { echo "== apt update/install =="; sudo apt-get update; sudo apt-get install -y nasm gcc g++ make ffmpeg gcc-14 g++-14; } \
+            2>&1 | tee "control/roundtrip/results/runner-linux-${GITHUB_RUN_ID}.log"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: |
+            3.10
+            3.11
+            3.12
+            3.13
+            3.14
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            6.0.x
+            8.0.x
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+      - name: Install Swift 6.0.3 (official Ubuntu 24.04 tarball)
+        run: |
+          set -e
+          sudo apt-get update
+          sudo apt-get install -y binutils gnupg2 libc6-dev libcurl4-openssl-dev libedit2 \
+            libgcc-13-dev libpython3-dev libstdc++-13-dev libxml2-dev libncurses-dev \
+            libz3-dev pkg-config tzdata unzip zlib1g-dev
+          curl -fsSL -o /tmp/swift.tar.gz https://download.swift.org/swift-6.0.3-release/ubuntu2404/swift-6.0.3-RELEASE/swift-6.0.3-RELEASE-ubuntu24.04.tar.gz
+          sudo mkdir -p /opt/swift
+          sudo tar -xzf /tmp/swift.tar.gz -C /opt/swift --strip-components=1
+          echo "/opt/swift/usr/bin" >> "$GITHUB_PATH"
+          /opt/swift/usr/bin/swift --version
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          coverage: none
+          tools: none
+
+      - name: Install Kotlin (2.1.10, JetBrains)
+        run: |
+          curl -fsSL -o /tmp/kotlin-compiler.zip https://github.com/JetBrains/kotlin/releases/download/v2.1.10/kotlin-compiler-2.1.10.zip
+          sudo unzip -q -o /tmp/kotlin-compiler.zip -d /opt
+          sudo ln -sf /opt/kotlinc/bin/kotlinc /usr/local/bin/kotlinc
+          echo "/opt/kotlinc/bin" >> "$GITHUB_PATH"
+          kotlinc -version
+
+      - name: Install cloudflared (pinned 2026.11.2)
+        run: |
+          curl -fsSL -o /tmp/cloudflared-linux-amd64.deb https://github.com/cloudflare/cloudflared/releases/download/2026.11.2/cloudflared-linux-amd64.deb
+          echo "420c785222100e1e6bf9f692aca24ce0971d7918f642c52cf8ad8b6af5b41d2d  /tmp/cloudflared-linux-amd64.deb" | sha256sum -c -
+          sudo dpkg -i /tmp/cloudflared-linux-amd64.deb
+          cloudflared --version
+
+      - name: Build base venvs (copied per job; never pip-installed twice)
+        run: |
+          sudo mkdir -p /opt/venvs
+          for V in 3.10 3.11 3.12 3.13 3.14; do
+            sudo "python${V}" -m venv --copies "/opt/venvs/venv-${V}" || true
+            sudo "/opt/venvs/venv-${V}/bin/pip" install -q --upgrade pip 2>/dev/null || true
+          done
+          sudo chmod -R a+rwX /opt/venvs
+
+      - name: Run worker (hybrid — 3 tunnels, push primary + gentle pull backstop)
+        env:
+          RELAY_URL: ${{ vars.RELAY_URL || secrets.RELAY_URL }}
+          RUNNER_API_KEY: ${{ secrets.RUNNER_API_KEY }}
+          RUNNER_ID: "1"
+          RUNNER_OS: linux
+          RUNNER_OS_VERSION: ubuntu-latest
+          RUNNER_MODE: hybrid
+          RUNNER_TUNNELS: "3"
+          RUNNER_POLL_SECONDS: "60"
+
+          RUNTIME_TAGS: python-3.10,python-3.11,python-3.12,python-3.13,python-3.14,node-22,java-21,rust-stable,gcc-14,dotnet-6,dotnet-8,nasm,ffmpeg,go-1.23,swift-6,kotlin-2,ruby-3.3,php-8.3
+          MAX_CONCURRENT_JOBS: "4"
+          RUNNER_LIFETIME_SECONDS: "20400"
+          RUNNER_IDLE_TIMEOUT_SECONDS: "600"
+          BASE_VENV_DIR: /opt/venvs
+        run: |
+          set -o pipefail
+          python tools/runner/worker.py 2>&1 | tee -a "control/roundtrip/results/runner-linux-${GITHUB_RUN_ID}.log"
+
+      - name: Publish log to branch
+        if: always()
+        shell: bash {0}
+        run: |
+          set -e
+          BRANCH="${GITHUB_REF_NAME}"
+          git config user.name "archx-ci[bot]"
+          git config user.email "archx-ci[bot]@users.noreply.github.com"
+          git add control/roundtrip/results
+          if git diff --cached --quiet; then
+            echo "nothing to publish"
+            exit 0
+          fi
+          git commit -q -m "roundtrip: runner-linux log for run ${GITHUB_RUN_ID}"
+          for i in 1 2 3 4; do
+            git pull --rebase origin "$BRANCH" && git push origin "HEAD:$BRANCH" && exit 0
+            sleep 5
+          done
+          echo "failed to push roundtrip log" >&2
+          exit 1

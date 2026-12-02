@@ -1,0 +1,76 @@
+# ============================================================================
+# Archx-Dataset — leak prevention (read SECURITY.md before changing anything)
+# The dataset, raw samples, and raw logs must NEVER enter Git history.
+# ============================================================================
+
+# --- staging area: anything an agent/CI stages for upload lives only here ---
+staging/
+staging*/
+**/staging/**
+data/
+raw/
+samples/
+artifacts/
+output/
+build/
+
+# --- data file types that would leak the dataset into history ---
+*.jsonl
+*.parquet
+*.arrow
+*.feather
+*.h5
+*.sqlite
+*.db
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.7z
+*.bin
+*.ckpt
+*.safetensors
+
+# explicit allowlist: receipts and schemas ARE allowed (metadata only)
+!receipts/**
+!receipts/**/*.json
+!schema/**
+!categories/**/*.yaml
+!profiles/**/*.yaml
+!quotas/**/*.yaml
+
+# --- logs: only scrubbed receipts are committed ---
+logs/
+*.log
+ci-logs/
+*.trace
+# round-trip smoke logs are CI-produced, scrubbed of secrets by tools/smoke/ (statuses,
+# hashes, relay host only) — allow them in history
+!control/roundtrip/results/*.log
+
+# --- secrets & credentials ---
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+secrets*.yaml
+secrets*.json
+.huggingface/
+**/token*
+
+# --- control files ARE tracked (they only hold triggers/state, never data) ---
+!control/*.json
+!control/*.yaml
+
+# --- junk ---
+__pycache__/
+*.pyc
+.venv/
+.ipynb_checkpoints/
+.DS_Store
+
+# relay local persistence (created when the space/worker runs locally)
+space/persist/
+persist/

@@ -1,0 +1,36 @@
+id: code.adversarial_security
+version: 1.0.0
+domain: code
+task_family: red_team
+name: Adversarial code analysis (find and fix weaknesses)
+description: Given code, find exploitable flaws, classify (CWE), and produce a verified patch. Strictly defensive use; labeled corpus; sandboxed.
+languages:
+  - {id: python, tier: T1, toolchain: cpython-3.12, min_exec_depth: matrix_3os}
+  - {id: javascript, tier: T1, toolchain: node-22, min_exec_depth: matrix_3os}
+  - {id: c, tier: T1, toolchain: gcc-14, min_exec_depth: linux_exec}
+  - {id: cpp, tier: T1, toolchain: gcc-14, min_exec_depth: linux_exec}
+  - {id: java, tier: T1, toolchain: temurin-21, min_exec_depth: matrix_3os}
+  - {id: go, tier: T1, toolchain: go-1.23, min_exec_depth: linux_exec}
+verification_profile: exec_3os
+oracle: origin_ci
+difficulty_ladder: [obvious_cwe, multi_step_taint, authz_logic, crypto_misuse, deserialization, race_condition, supply_chain_config]
+capabilities: [cwe_classification, taint_analysis, patch_writing]
+sources:
+  - kind: oss_cve_fix_pairs
+    share_cap: 0.6
+    license_allowlist: [MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC]
+    filters: {require_public_advisory: true, embargo_respected: true}
+  - kind: synthetic_vulnerable_pairs
+    share_cap: 0.4
+splits: {train: 0.85, eval: 0.1, dev: 0.05}
+quota:
+  python: {obvious_cwe: 800, multi_step_taint: 600, deserialization: 400}
+  c: {obvious_cwe: 800, multi_step_taint: 600}
+  javascript: {obvious_cwe: 500, authz_logic: 300}
+decontamination:
+  against: [humaneval, bigcodebench, livecodebench]
+  max_ngram_overlap: 0.0
+temporality: {snapshot_pinned: true, reverify_every_days: 90, volatility: slow}
+output_format: {style: chat_instruct, max_context_tokens: 16384, supports_multiturn: false}
+constraints: {pii_scan: true, secret_scan: true, template_share_cap: 0.05, max_source_share: 0.05, negative_samples_allowed: false}
+notes: NO weaponized exploits, no working weaponized payloads; proof-of-concept must be non-functional for real targets; metadata carries CWE id.

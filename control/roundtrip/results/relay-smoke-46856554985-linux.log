@@ -1,0 +1,54 @@
+[smoke 10:00:55] RELAY_URL set: yes; mount prefix present: yes
+[smoke 10:00:55] waiting up to 900s for an online linux worker…
+[smoke 10:00:56] workers online=2 linux=0
+[smoke 10:00:56] worker structs: [{"worker_id": 5, "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-12-02T09:53:38Z", "last_seen_at": "2026-12-02T09:58:40Z", "last_heartbeat_at": "2026-12-02T09:54:36Z", "last_heartbeat_ok_at": "2026-12-02T09:54:36Z", "last_heartbeat_ok": true, "heartbeat_failures": 0}, {"worker_id": 1, "status": "idle", "platform": "linux", "os_version": "ubuntu-latest", "runtimes": ["python-3.10", "python-3.11", "python-3.12", "python-3.13", "node-22", "java-21", "rust-stable", "gcc-14", "dotnet-6", "dotnet-8", "nasm", "ffmpeg"], "registered_at": "2026-12-02T10:00:41Z", "last_seen_at": "2026-12-02T10:00:41Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 10:01:06] workers online=2 linux=0
+[smoke 10:01:06] worker structs: [{"worker_id": 5, "status": "draining", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-12-02T09:53:38Z", "last_seen_at": "2026-12-02T09:58:40Z", "last_heartbeat_at": "2026-12-02T09:54:36Z", "last_heartbeat_ok_at": "2026-12-02T09:54:36Z", "last_heartbeat_ok": true, "heartbeat_failures": 0}, {"worker_id": 1, "status": "idle", "platform": "linux", "os_version": "ubuntu-latest", "runtimes": ["python-3.10", "python-3.11", "python-3.12", "python-3.13", "node-22", "java-21", "rust-stable", "gcc-14", "dotnet-6", "dotnet-8", "nasm", "ffmpeg"], "registered_at": "2026-12-02T10:00:41Z", "last_seen_at": "2026-12-02T10:00:41Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 10:01:16] workers online=2 linux=1
+[smoke 10:01:16] worker structs: [{"worker_id": 5, "status": "idle", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-12-02T10:01:07Z", "last_seen_at": "2026-12-02T10:01:07Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}, {"worker_id": 1, "status": "idle", "platform": "linux", "os_version": "ubuntu-latest", "runtimes": ["python-3.10", "python-3.11", "python-3.12", "python-3.13", "node-22", "java-21", "rust-stable", "gcc-14", "dotnet-6", "dotnet-8", "nasm", "ffmpeg"], "registered_at": "2026-12-02T10:00:41Z", "last_seen_at": "2026-12-02T10:00:41Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 10:01:16] worker registered: id=5 status=idle platform=macos
+[smoke 10:01:16] submit: 200 {"batch_id":"batch_smoke_1796205676","status":"pending","submitted_at":"2026-12-02T10:01:16Z","completed_at":null,"job_count":1,"completed_job_count":0,"remaining":1,"results":[{"job_id":"smoke_macos_custom_1796205676#linux/python-3.12","status":"queued","cell":"linux/python-3.12","platform":"linux"
+[smoke 10:01:16] batch submitted: batch_smoke_1796205676
+[smoke 10:01:16] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:01:27] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:01:37] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:01:47] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:01:57] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:02:07] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:02:18] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:02:28] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:02:38] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:02:48] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:02:58] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:03:09] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:03:19] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:03:29] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:03:39] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:03:49] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:04:00] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:04:10] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:04:20] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:04:31] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:04:41] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:04:51] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:05:01] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:05:11] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:05:22] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:05:32] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:05:42] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:05:52] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:06:02] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:06:13] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:06:23] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:06:33] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:06:43] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:06:53] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:07:04] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:07:14] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:07:24] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:07:34] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:07:44] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:07:55] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:08:05] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:08:15] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:08:25] FAIL — timed out waiting for batch_smoke_1796205676

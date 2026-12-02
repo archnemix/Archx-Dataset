@@ -1,0 +1,9 @@
+[runner 5 macOS] tunnel 1 on port 8788 did not come up (RuntimeError) — skipping
+[runner 5 macOS] cloudflare quick tunnel established: https://trainer-fastest-graduated-prince.trycloudflare.com
+[runner 5 macOS] tunnel 3 on port 8790 did not come up (RuntimeError) — skipping
+[runner 5 macOS] intake on 1 port(s) starting at 8788; opened 1 tunnel(s) — relay fails over across them
+[runner 5 macOS] registered 1 tunnel(s); lifetime 20400s
+[runner 5 macOS] pull backstop active — every 60s (gentle)
+[runner 5 macOS] no work received for 300s — exiting to save runner minutes (rerun via workflow_dispatch or next cron)
+[runner 5 macOS] lifetime/drain reached — finishing in-flight cells (grace 900s), not accepting new ones
+[runner 5 macOS] reported done

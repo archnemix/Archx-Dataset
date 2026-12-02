@@ -1,0 +1,35 @@
+# Runner fleet budget — hard cap 5 concurrent runners (any plan)
+max_concurrent_runners: 5
+allocation:
+  linux:   2   # cheapest minutes; primary workhorse
+  windows: 1
+  macos:   1   # 10x minute multiplier on private repos — portability gates only
+  spare:   1   # burst / disaster replacement
+policies:
+  - runners stop claiming at RUNNER_LIFETIME_SECONDS=20400 (5h40m)
+  - runners EXIT EARLY after RUNNER_IDLE_TIMEOUT_SECONDS with no pushed work
+    (linux/windows 600s, macos 300s) — GitHub bills wall-clock, idle waiting is pure cost
+  - macOS runner is workflow_dispatch-ONLY (10x minutes) until macOS cells exist routinely
+  - cron every 5h per OS; supersede handled by relay (same worker_id, new URL)
+  - concurrency group runner-<os>, cancel-in-progress: false (queue generations)
+  - macOS jobs must justify portability scope; default routing prefers linux
+  - no workflow outside these five may consume Actions minutes without owner sign-off
+runtime_tags:
+  linux:   [python-3.10, python-3.11, python-3.12, python-3.13, python-3.14, node-22,
+            java-21, go-1.23, rust-stable, gcc-14, dotnet-6, dotnet-8, nasm, ffmpeg,
+            swift-6, kotlin-2, ruby-3.3, php-8.3]
+  windows: [python-3.10, python-3.11, python-3.12, python-3.13, python-3.14, node-22,
+            java-21, go-1.23, rust-stable, dotnet-6, dotnet-8,
+            kotlin-2, ruby-3.3, php-8.3]   # no swift-6 / gcc-14 on windows
+  macos:   [python-3.10, python-3.11, python-3.12, python-3.13, python-3.14, node-22,
+            java-21, go-1.23, rust-stable, gcc-14, dotnet-6, dotnet-8, nasm, ffmpeg,
+            swift-6, kotlin-2, ruby-3.3, php-8.3]
+# Runner ID reservation (permanent once a runner submits; relay rejects mismatch with 422):
+#   linux 1-20, macos 21-40, windows 41-50. RUNNER_ID is never recycled across OSes.
+# Temporary environments: every cell executes in a fresh temp dir; each runner pre-builds
+# >=5 recreatable Python base venvs (3.10-3.14) and hands each cell a fresh copy. Steps of a
+# cell SHARE one environment; files that need different environments belong in different
+# cells (separate jobs or matrix cells). Dependencies (pip/npm/go get/cargo add; build file
+# for java/dotnet/swift/kotlin) are installed per cell, inside its own environment.
+# Not wired yet: haskell/ghc-9, elixir-1.17, lua-5.4, r-4.4, julia-1.10, sqlite-3.
+# swift-6 + gcc-14: linux + macos only (windows has neither).

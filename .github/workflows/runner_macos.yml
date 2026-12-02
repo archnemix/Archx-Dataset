@@ -1,0 +1,145 @@
+name: runner-macos
+
+# Archx v4 verification runner — macOS. NO HF_TOKEN by design.
+# 10x minute multiplier: keep macOS cells OS-specific.
+# Hybrid mode (default): 3 cloudflared quick tunnels, one intake port each (8788-8790)
+# + a gentle 60s pull backstop. See runner_linux.yml header.
+#
+# Triggers on manual dispatch, or automatically when control/roundtrip/trigger.txt
+# changes (edit + push it) — used for the live round-trip test. The worker log is
+# committed back to this branch at control/roundtrip/results/macos-runner-<run_id>.log
+# (plus a preflight-runner-<run_id>.log from the fail-fast relay check that runs before
+# any 10-minute macOS setup). Re-add `schedule: - cron: "20 */5 * * *"` only when the
+# pipeline routinely produces macOS cells.
+on:
+  workflow_dispatch:
+  push:
+    paths: ["control/roundtrip/trigger.txt"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: runner-macos
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: macos-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Preflight — relay route reachable (fails fast before macOS setup)
+        shell: bash {0}
+        env:
+          RELAY_URL: ${{ vars.RELAY_URL || secrets.RELAY_URL }}
+        run: |
+          mkdir -p control/roundtrip/results
+          python3 tools/smoke/preflight.py > "control/roundtrip/results/preflight-runner-${GITHUB_RUN_ID}.log" 2>&1
+          rc=$?
+          cat "control/roundtrip/results/preflight-runner-${GITHUB_RUN_ID}.log"
+          exit $rc
+
+      - name: Install cloudflared (pinned 2026.11.2, arm64)
+        run: |
+          curl -fsSL -o /tmp/cloudflared-darwin-arm64.tgz https://github.com/cloudflare/cloudflared/releases/download/2026.11.2/cloudflared-darwin-arm64.tgz
+          echo "f6d58eeec91ad1ec5fd1f7e4a587303772929b2625be5d24068033851c36ff55  /tmp/cloudflared-darwin-arm64.tgz" | shasum -a 256 -c -
+          tar -xzf /tmp/cloudflared-darwin-arm64.tgz -C /tmp
+          sudo install -m 0755 /tmp/cloudflared /usr/local/bin/cloudflared
+          cloudflared --version
+
+      - name: Install audio/asm tooling
+        run: brew install ffmpeg nasm || true
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: |
+            3.10
+            3.11
+            3.12
+            3.13
+            3.14
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            6.0.x
+            8.0.x
+
+      - name: Install Go (brew), Kotlin (brew), GCC 14 (brew); Swift ships with Xcode
+        run: |
+          brew install go kotlin gcc@14
+          echo "$(brew --prefix gcc@14)/bin" >> "$GITHUB_PATH"
+          go version
+          kotlinc -version
+          swift --version
+          ls "$(brew --prefix gcc@14)/bin" | head
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          coverage: none
+          tools: none
+
+      - name: Build base venvs
+        run: |
+          sudo mkdir -p /opt/venvs
+          for V in 3.10 3.11 3.12 3.13 3.14; do
+            sudo "python${V}" -m venv --copies "/opt/venvs/venv-${V}" || true
+            sudo "/opt/venvs/venv-${V}/bin/pip" install -q --upgrade pip 2>/dev/null || true
+          done
+          sudo chmod -R a+rwX /opt/venvs
+
+      - name: Run worker (hybrid — 3 tunnels, push primary + gentle pull backstop)
+        shell: bash {0}
+        env:
+          RELAY_URL: ${{ vars.RELAY_URL || secrets.RELAY_URL }}
+          RUNNER_API_KEY: ${{ secrets.RUNNER_API_KEY }}
+          RUNNER_ID: "21"
+          RUNNER_OS: macos
+          RUNNER_OS_VERSION: macos-latest
+          RUNNER_MODE: hybrid
+          RUNNER_TUNNELS: "3"
+          RUNNER_POLL_SECONDS: "60"
+
+          RUNTIME_TAGS: python-3.10,python-3.11,python-3.12,python-3.13,python-3.14,node-22,java-21,rust-stable,gcc-14,dotnet-6,dotnet-8,nasm,ffmpeg,go-1.23,swift-6,kotlin-2,ruby-3.3,php-8.3
+          MAX_CONCURRENT_JOBS: "2"
+          RUNNER_LIFETIME_SECONDS: "20400"
+          RUNNER_IDLE_TIMEOUT_SECONDS: "300"
+          BASE_VENV_DIR: /opt/venvs
+        run: |
+          mkdir -p control/roundtrip/results
+          python tools/runner/worker.py > "control/roundtrip/results/macos-runner-${GITHUB_RUN_ID}.log" 2>&1
+          rc=$?
+          cat "control/roundtrip/results/macos-runner-${GITHUB_RUN_ID}.log"
+          exit $rc
+
+      - name: Publish log to branch
+        if: always()
+        run: |
+          set -e
+          BRANCH="${GITHUB_REF_NAME}"
+          git config user.name "archx-ci[bot]"
+          git config user.email "archx-ci[bot]@users.noreply.github.com"
+          git add control/roundtrip/results
+          if git diff --cached --quiet; then
+            echo "nothing to publish"
+            exit 0
+          fi
+          git commit -q -m "roundtrip: macos-runner log for run ${GITHUB_RUN_ID}"
+          for i in 1 2 3 4; do
+            git pull --rebase origin "$BRANCH" && git push origin "HEAD:$BRANCH" && exit 0
+            sleep 5
+          done
+          echo "failed to push roundtrip log" >&2
+          exit 1
+
+

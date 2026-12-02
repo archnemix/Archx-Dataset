@@ -1,0 +1,127 @@
+name: runner-windows
+
+# Archx v4 verification runner — Windows. NO HF_TOKEN by design.
+# Hybrid mode (default): 3 quick tunnels, one intake port each (8788-8790)
+# + a gentle 60s pull backstop. See runner_linux.yml header.
+on:
+  push:
+    paths: ["control/roundtrip/trigger.txt"]
+  schedule:
+    - cron: "10 */5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write  # publishes the runner log to the branch (same pattern as runner-macos)
+
+concurrency:
+  group: runner-windows
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: windows-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: |
+            3.10
+            3.11
+            3.12
+            3.13
+            3.14
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            6.0.x
+            8.0.x
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          coverage: none
+          tools: none
+
+      - name: Install Kotlin (2.1.10, JetBrains)
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP "kotlin-compiler.zip"
+          Invoke-WebRequest -Uri "https://github.com/JetBrains/kotlin/releases/download/v2.1.10/kotlin-compiler-2.1.10.zip" -OutFile $zip
+          Expand-Archive -Path $zip -DestinationPath C:\ -Force
+          echo "C:\kotlinc\bin" >> $env:GITHUB_PATH
+          & C:\kotlinc\bin\kotlinc -version
+
+      - name: Install cloudflared (pinned 2026.11.2)
+        shell: pwsh
+        run: |
+          $url = "https://github.com/cloudflare/cloudflared/releases/download/2026.11.2/cloudflared-windows-amd64.exe"
+          $dest = Join-Path $env:RUNNER_TEMP "cloudflared.exe"
+          Invoke-WebRequest -Uri $url -OutFile $dest
+          $hash = (Get-FileHash -Path $dest -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne "555b46c85582461d189cac30d14ad05480d612613801be9f110b8ce08c5b2113") { throw "cloudflared sha256 mismatch" }
+          & $dest --version
+          echo "CLOUDFLARED_BIN=$dest" >> $env:GITHUB_ENV
+
+      - name: Build base venvs
+        run: |
+          New-Item -ItemType Directory -Force -Path C:\venvs | Out-Null
+          foreach ($V in @('3.10','3.11','3.12','3.13','3.14')) {
+            "python$($V.Replace('.',''))" 2>$null
+            try { & py "-$($V)" -m venv --copies "C:\venvs\venv-$V" } catch { & python -m venv --copies "C:\venvs\venv-$V" }
+          }
+
+      - name: Run worker (hybrid — 3 tunnels, push primary + gentle pull backstop)
+        env:
+          RELAY_URL: ${{ vars.RELAY_URL || secrets.RELAY_URL }}
+          RUNNER_API_KEY: ${{ secrets.RUNNER_API_KEY }}
+          RUNNER_ID: "41"
+          RUNNER_OS: windows
+          RUNNER_OS_VERSION: windows-latest
+          RUNNER_MODE: hybrid
+          RUNNER_TUNNELS: "3"
+          RUNNER_POLL_SECONDS: "60"
+
+          RUNTIME_TAGS: python-3.10,python-3.11,python-3.12,python-3.13,python-3.14,node-22,java-21,dotnet-6,dotnet-8,rust-stable,go-1.23,kotlin-2,ruby-3.3,php-8.3
+          MAX_CONCURRENT_JOBS: "3"
+          RUNNER_LIFETIME_SECONDS: "20400"
+          RUNNER_IDLE_TIMEOUT_SECONDS: "600"
+          BASE_VENV_DIR: C:\venvs
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path control/roundtrip/results | Out-Null
+          python tools/runner/worker.py 2>&1 | Tee-Object -Append -FilePath "control/roundtrip/results/runner-windows-${env:GITHUB_RUN_ID}.log"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Publish log to branch
+        if: always()
+        shell: bash {0}
+        run: |
+          set -e
+          BRANCH="${GITHUB_REF_NAME}"
+          git config user.name "archx-ci[bot]"
+          git config user.email "archx-ci[bot]@users.noreply.github.com"
+          git add control/roundtrip/results
+          if git diff --cached --quiet; then
+            echo "nothing to publish"
+            exit 0
+          fi
+          git commit -q -m "roundtrip: runner-windows log for run ${GITHUB_RUN_ID}"
+          for i in 1 2 3 4; do
+            git pull --rebase origin "$BRANCH" && git push origin "HEAD:$BRANCH" && exit 0
+            sleep 5
+          done
+          echo "failed to push roundtrip log" >&2
+          exit 1

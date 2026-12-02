@@ -1,0 +1,20 @@
+{
+  "run_id": "test-run-0001",
+  "category": "code.bug_solving",
+  "cell": {
+    "difficulty": "localized_multi_hunk",
+    "language": "python"
+  },
+  "batch_sha256_files": [
+    {
+      "name": "batch.jsonl",
+      "bytes": 64,
+      "sha256": "8888737463498ccdf0c83f0c7ca15f0b3b3c7f1a04131132f75caa0f689c0640"
+    }
+  ],
+  "total_bytes": 64,
+  "file_count": 1,
+  "hf_destination": "hf:archnemix/code/bug_solving/test-run-0001",
+  "dry_run": true,
+  "verifier_version": "1.0.0"
+}

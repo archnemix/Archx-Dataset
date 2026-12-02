@@ -1,0 +1,58 @@
+[smoke 09:52:24] RELAY_URL set: yes; mount prefix present: yes
+[smoke 09:52:24] waiting up to 900s for an online linux worker…
+[smoke 09:52:24] workers online=0 linux=0
+[smoke 09:52:34] workers online=0 linux=0
+[smoke 09:52:44] workers online=0 linux=0
+[smoke 09:52:54] workers online=0 linux=0
+[smoke 09:53:04] workers online=0 linux=0
+[smoke 09:53:14] workers online=0 linux=0
+[smoke 09:53:24] workers online=0 linux=0
+[smoke 09:53:34] workers online=0 linux=0
+[smoke 09:53:44] workers online=1 linux=1
+[smoke 09:53:44] worker structs: [{"worker_id": 5, "status": "idle", "platform": "macos", "os_version": "macos-latest", "runtimes": ["python-3.11", "python-3.12", "python-3.13", "node-22", "rust-stable", "nasm", "ffmpeg"], "registered_at": "2026-12-02T09:53:38Z", "last_seen_at": "2026-12-02T09:53:38Z", "last_heartbeat_at": null, "last_heartbeat_ok_at": null, "last_heartbeat_ok": null, "heartbeat_failures": 0}]
+[smoke 09:53:44] worker registered: id=5 status=idle platform=macos
+[smoke 09:53:45] submit: 200 {"batch_id":"batch_smoke_1796205224","status":"pending","submitted_at":"2026-12-02T09:53:44Z","completed_at":null,"job_count":1,"completed_job_count":0,"remaining":1,"results":[{"job_id":"smoke_macos_custom_1796205224#linux/python-3.12","status":"queued","cell":"linux/python-3.12","platform":"linux"
+[smoke 09:53:45] batch submitted: batch_smoke_1796205224
+[smoke 09:53:45] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 09:53:55] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 09:54:05] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 09:54:15] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 09:54:25] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 09:54:35] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 09:54:45] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 09:54:55] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 09:55:05] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 09:55:15] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 09:55:25] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 09:55:35] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 09:55:45] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 09:55:55] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 09:56:05] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 09:56:15] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 09:56:25] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 09:56:35] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 09:56:45] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 09:56:55] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 09:57:05] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 09:57:15] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 09:57:25] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 09:57:36] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 09:57:46] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 09:57:56] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 09:58:06] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 09:58:16] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 09:58:26] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 09:58:36] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 09:58:46] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 09:58:56] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 09:59:06] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 09:59:16] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 09:59:26] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 09:59:36] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 09:59:46] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 09:59:56] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:00:06] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:00:16] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:00:26] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:00:36] pending — remaining=1 job_count=1 cell_status=queued
+[smoke 10:00:46] FAIL — timed out waiting for batch_smoke_1796205224

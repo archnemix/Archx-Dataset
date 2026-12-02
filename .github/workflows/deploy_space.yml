@@ -1,0 +1,36 @@
+name: deploy-space-relay
+
+# Manual deploy of space/ to the Hugging Face Space (api-relay/api_relay).
+# Push-to-main trigger intentionally REMOVED: space deploys are done manually from a
+# machine (HF_SPACES_TOKEN is intentionally not stored). Run from Actions →
+# deploy-space-relay → Run workflow only if you set HF_SPACES_TOKEN later.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Push space/ to HF Space
+        env:
+          HF_SPACES_TOKEN: ${{ secrets.HF_SPACES_TOKEN }}  # write access to api-relay/api_relay ONLY
+          GIT_TERMINAL_PROMPT: "0"
+        run: |
+          set -euo pipefail
+          if [ -z "$HF_SPACES_TOKEN" ]; then echo "HF_SPACES_TOKEN not set" >&2; exit 1; fi
+          git clone "https://api-relay:${HF_SPACES_TOKEN}@huggingface.co/spaces/api-relay/api_relay" /tmp/space
+          find /tmp/space -mindepth 1 -not -path "/tmp/space/.git*" -delete
+          cp -r space/. /tmp/space/
+          cd /tmp/space
+          git config user.email "archx-ci[bot]@users.noreply.github.com"
+          git config user.name "archx-ci[bot]"
+          git add -A
+          git diff --cached --quiet || git commit -m "deploy(relay): from ${{ github.sha }}"
+          git push
+          echo "deployed; Space will rebuild automatically"

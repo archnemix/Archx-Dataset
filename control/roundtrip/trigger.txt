@@ -1,0 +1,16 @@
+roundtrip trigger v5 — 2026-11-28T13:35Z (tolerant worker matching + raw struct dump for diagnosis; auto-trigger re-run)
+detailed-test v3 1796057471 — security scrub + smoke heartbeat print
+detailed-test v4 1796058747 — runner idle-clock fix; re-fire round-trip
+detailed-test v5 1796059202 — unique smoke job_id; re-fire round-trip
+detailed-test v6 1796059897 — cell_status diagnostics; re-fire round-trip
+detailed-test v7 1796061967 — after Space restart; re-fire round-trip
+detailed-test v8 1796062562 — post-restart clean round-trip (do not restart Space)
+detailed-test v9 1796197289 — post-Space-UPDATE round-trip (updated 2026-11-30 by user)
+detailed-test v10 1796202617 — round-trip on rebuilt Space (new logging + worker reaping; CI-deployed)
+detailed-test v11 1796205105 — 3-OS full-blown round-trip (runners traced; Space debug ring via /desktop/debug)
+detailed-test v12 1796205136 — 3-OS matrix smoke fixed (job-level concurrency)
+detailed-test v13 1796205202 — 3-OS retrigger (linux/windows runner perms fixed)
+detailed-test v14 1796205338 — 3-OS retrigger (traced runner logs published for linux/windows)
+detailed-test v15 1796205522 — 3-OS retrigger (runner toolchain tags honest)
+detailed-test v16 1796206761 — 3-OS retrigger (smoke platform-selection fixed; debug ring capture enabled)
+detailed-test v17 1796208408 — 3-OS full-blown test (platform-tag collision FIXED; retrigger after Space redeploy)

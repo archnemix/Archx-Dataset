@@ -1,0 +1,9 @@
+{
+  "run_id": "example-run-2026-11-26-0001",
+  "category": "code.bug_solving",
+  "cell": {"difficulty": "localized_multi_hunk", "language": "python"},
+  "batch_dir": "staging/<run_id>",
+  "hf_path": "archnemix/code/bug_solving",
+  "verifier_version": "1.0.0",
+  "note": "batch_dir is resolved relative to repo root and MUST stay inside staging/. hf_path is namespaced under archnemix/."
+}

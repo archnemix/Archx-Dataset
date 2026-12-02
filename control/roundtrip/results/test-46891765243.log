@@ -1,0 +1,48 @@
+=== e2e_test.py (13 legs) ===
+1. booted
+   [crash] relay SIGKILLed with cell claimed; rebooting
+PASS: boot + schema 4 + audience-scoped keys | matrix expansion 8 cells, one batch_id | linux runner pushed cells (no polls), executed, artifact byte-exact | windows cells claim/result path + batch consume | crash -> requeue -> recovered & completed | supersede -> /shutdown pushed to old generation | pull mode: /worker/next claim -> execute -> result -> complete | hybrid mode: tunnel push + pull backstop coexist; batch complete | multi-tunnel failover: push over 2nd tunnel; result accepted from 2nd url | duplicate /job delivery: executed exactly once | duplicate /worker/artifact -> same artifact_id, no second .bin | duplicate /worker/result -> already_recorded; batch counted once
+=== heartbeat_test.py ===
+1. booted (heartbeat window=2s)
+PASS: 3 workers registered (healthy / unreachable / pull-mode) | healthy worker heartbeated; status still idle | unreachable worker accumulated heartbeat_failures (no eligibility change) | pull-mode worker never pinged | stale worker reaped after 3 missed heartbeats; healthy worker kept
+=== languages_test.py (runtime inference + runner ID reservation) ===
+1. booted (runtime inference + ID reservation)
+  PASS  explicit runtime tag kept (lowercased)
+  PASS  inference: .py/.go/.swift/.kt/.rb/.php map to native toolchain tags
+  PASS  mixed-language job without runtime -> 422
+  PASS  unrecognizable extensions -> 422
+  PASS  runner ID reservation ranges enforced (16/16 cases)
+  PASS  matrix x extension inference compose
+
+LANGUAGES TOTAL: 11 passed, 0 failed
+=== detailed_test.py (edge cases + 10-cell / 3-worker surge) ===
+1. booted
+  PASS  boot + schema 4 + audience-scoped keys
+2. matrix batch (8 cells, one batch_id, stdin byte-verified)
+  PASS  matrix 8 cells, one batch_id, stdin byte-verified
+3. unsafe file path -> checker_error
+  PASS  unsafe path -> checker_error
+4. duplicate /job delivery -> exactly-once execution
+  PASS  duplicate /job -> 202/202, executed exactly once
+5/6. duplicate /worker/result -> already_recorded; duplicate artifact -> same id
+  PASS  duplicate /worker/result -> already_recorded; batch counted once
+  PASS  duplicate /worker/artifact -> same artifact_id
+5b. mixed-case platform ('Linux') registration matches lowercase cells
+  PASS  mixed-case platform registration matches lowercase cells
+7. surge: 10 cells, 3 workers x 1 slot
+  PASS  surge: 10/10 cells complete, 10 unique artifacts byte-verified
+8. worker SIGKILL mid-work -> claim expiry -> requeue -> completion
+   [kill] worker SIGKILLed while cell claimed; waiting for claim expiry + requeue
+  PASS  SIGKILL -> claim expiry -> requeue -> completed, bytes verified
+9. supersede -> old intake receives /shutdown
+  PASS  supersede -> /shutdown pushed to old generation
+10. /worker/done releases claimed cell -> another worker completes it
+  PASS  /worker/done release -> completed by another worker
+11. consume -> complete; double consume -> 200 within window
+  PASS  consume -> complete; double consume -> 200 within window
+12. RAM-only debug endpoint: auth + read + purge
+  PASS  debug ring: auth + read + purge
+13. teardown
+
+DETAILED TOTAL: 13 passed, 0 failed
+=== RESULT rc=0 ===

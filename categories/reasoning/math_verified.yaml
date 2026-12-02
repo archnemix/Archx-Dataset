@@ -1,0 +1,28 @@
+id: reasoning.math_verified
+version: 1.0.0
+domain: math
+task_family: problem_solving
+name: Executable-verified mathematics
+description: Math with checkable answers, verified by SymPy/numeric re-evaluation and independent solver agreement.
+languages: []
+verification_profile: symbolic_math
+oracle: symbolic
+difficulty_ladder: [arithmetic, algebra, calculus, combinatorics, number_theory, applied, contest_hard]
+capabilities: [symbolic_math, numeric_math, proof_sketch]
+sources:
+  - kind: oss_math_corpora_cc
+    share_cap: 0.5
+    license_allowlist: [CC-BY, CC0-1.0, public_domain_us]
+  - kind: synthetic_generated_checked
+    share_cap: 0.5
+    license_allowlist: [internal]
+splits: {train: 0.9, eval: 0.07, dev: 0.03}
+quota:
+  default: {arithmetic: 1000, algebra: 2000, calculus: 1000, combinatorics: 1000, number_theory: 600, applied: 800}
+decontamination:
+  against: [gsm8k, math, minerva_math, olympiadbench]
+  max_ngram_overlap: 0.0
+temporality: {snapshot_pinned: true, reverify_every_days: 365, volatility: evergreen}
+output_format: {style: chat_instruct, max_context_tokens: 8192, supports_multiturn: false}
+constraints: {pii_scan: true, secret_scan: false, template_share_cap: 0.05, max_source_share: 0.1, negative_samples_allowed: false}
+notes: Answer must survive exact symbolic check AND float tolerance check AND an independent solver family; MCQ form auto-generated from canonical answer when useful.

@@ -1,0 +1,34 @@
+[runner 4 windows] cloudflare quick tunnel established: https://pet-helpful-worth-nick.trycloudflare.com
+[runner 4 windows] cloudflare quick tunnel established: https://livecam-attractive-resort-predicted.trycloudflare.com
+[runner 4 windows] cloudflare quick tunnel established: https://comparative-delete-writers-hats.trycloudflare.com
+[runner 4 windows] intake on 3 port(s) starting at 8788; opened 3 tunnel(s) � relay fails over across them
+[runner 4 windows] trace -> POST /worker/register :: 200 (0.37s) bytes=501
+[runner 4 windows] registered 3 tunnel(s); lifetime 20400s
+[runner 4 windows] pull backstop active � every 60s (gentle)
+[runner 4 windows] trace -> POST /worker/next :: 200 (0.49s) bytes=87
+[runner 4 windows] trace <- GET /health :: 200 (0.000s)
+[runner 4 windows] trace -> POST /worker/artifact :: 200 (0.03s) bytes=22
+[runner 4 windows] trace -> POST /worker/result :: 200 (0.03s) bytes=621
+[runner 4 windows] cell smoke_macos_custom_1796205225#windows/python-3.12 -> checker_error in 3.7s (artifacts=0)
+[runner 4 windows] trace -> POST /worker/result :: 200 (0.04s) bytes=622
+[runner 4 windows] cell smoke_windows_1796207173#windows/python-3.12 -> success in 3.7s (artifacts=1)
+[runner 4 windows] trace -> POST /worker/result :: 200 (0.05s) bytes=621
+[runner 4 windows] cell smoke_macos_custom_1796205677#windows/python-3.12 -> checker_error in 3.7s (artifacts=0)
+[runner 4 windows] trace <- POST /job :: 202 accepted bytes=761 (0.000s)
+[runner 4 windows] trace -> POST /worker/artifact :: 200 (0.03s) bytes=22
+[runner 4 windows] trace -> POST /worker/result :: 200 (0.02s) bytes=622
+[runner 4 windows] cell smoke_windows_1796208556#windows/python-3.12 -> success in 2.0s (artifacts=1)
+[runner 4 windows] trace -> POST /worker/next :: 200 (0.07s) bytes=87
+[runner 4 windows] trace -> POST /worker/next :: 200 (0.04s) bytes=87
+[runner 4 windows] trace -> POST /worker/next :: 200 (0.08s) bytes=87
+[runner 4 windows] trace -> POST /worker/next :: 200 (0.04s) bytes=87
+[runner 4 windows] trace -> POST /worker/next :: 200 (0.04s) bytes=87
+[runner 4 windows] trace -> POST /worker/next :: 200 (0.04s) bytes=87
+[runner 4 windows] trace -> POST /worker/next :: 200 (0.05s) bytes=87
+[runner 4 windows] trace -> POST /worker/next :: 200 (0.05s) bytes=87
+[runner 4 windows] trace -> POST /worker/next :: 200 (0.04s) bytes=87
+[runner 4 windows] trace -> POST /worker/next :: 200 (0.08s) bytes=87
+[runner 4 windows] no work received for 600s � exiting to save runner minutes (rerun via workflow_dispatch or next cron)
+[runner 4 windows] lifetime/drain reached � finishing in-flight cells (grace 900s), not accepting new ones
+[runner 4 windows] trace -> POST /worker/done :: 200 (0.05s) bytes=75
+[runner 4 windows] reported done

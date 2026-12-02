@@ -1,0 +1,4 @@
+[smoke 12:33:01] relay host: <redacted>.hf.space
+[smoke 12:33:01] WARN — RELAY_URL has no path; the relay mounts its API under /dataset_verification (expected something like https://<space>.hf.space/dataset_verification)
+[smoke 12:33:01] waiting up to 900s for an online macos worker…
+[smoke 12:33:01] HTTP 404 on GET /desktop/status: {"detail":"Not Found"} — RELAY_URL is missing the mount prefix (expected something like https://<space>.hf.space/dataset_verification)
