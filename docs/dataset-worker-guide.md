@@ -46,12 +46,27 @@ means), `docs/sota-dataset-architecture.md` (registry, depth profiles, quotas, l
 | **Math** (symbolic/competition/applied) | **Code-based execution.** Re-derive, don't string-match: SymPy/SMT (`solve` + independent re-evaluation; agreement between ≥2 method families; `numeric_tolerance=1e-9`). For large claims sourced from **research papers**: verify the *specific* claimed result with executable code; record the paper (DOI) as provenance; the record holds a paraphrase or a short public-domain-safe quote — never a reproduced text wholesale. | `profiles/symbolic_math.yaml` |
 | **Reasoning / logic** (deductive, abductive, hypothesis) | Wherever formulable: executable check (SAT/SMT/small model; generated checker; `symbolic_math`). Non-formulable: **claim_web** triangulation — the claim is checked against ≥2 independent sources; the record stores citations + short supporting spans. Label such samples `claim_verified`, **never** `execution_verified`. | `profiles/symbolic_math.yaml`, `profiles/claim_web.yaml` |
 | **Textual / factual** (encyclopedic verified, public-domain literature, PII-free wiki-style) | **NOT executable.** Verification = **fact/claim + source verification**: every claim is extracted, retrieved against an allowlisted domain, must pass entailment ≥0.75 from ≥2 independent sources, claims must resolve (citation opens, span contains the claim), ≥95 % claim coverage, evergreens only. Public-domain texts use rights + integrity gates instead: license jurisdiction check (`public_domain_us`/`cc0`/`cc_by`), Gutenberg boilerplate strip, encoding normalization, chapter segmentation, metadata extract, ≥0.98 completeness. | `profiles/claim_web.yaml`, `profiles/public_domain_span.yaml` |
-| **Toolchain: Assembly** | Not inference-mapped; linux+macOS have `nasm` wired as an explicit runtime tag (`runtime: nasm`) for `.asm` cells (hand-written `entry_point`, e.g. `nasm -f elf64 x.asm && ld x.o -o x && ./x`). Windows: **not wired**. `gcc-14` assembles `.s` files likewise. If you need assembly, ask the owner first — quotas may not cover it yet. | explicit tag only |
+| **Toolchain: Assembly** | `.asm` (NASM syntax) → infers `nasm`: native on **linux x86-64** (`nasm -f elf64` → `ld` → run) and **windows win64** (`nasm -f win64` → `gcc -nostdlib -lkernel32` → `x.exe`). macOS: nasm only emits x86-64/macho64 — use `.s` (GAS syntax, infers `gcc-14`) with `clang`/`gcc@14` for **native arm64** on Apple Silicon (or `nasm -f macho64` + `ld -macosx_version_min` for Rosetta x86-64). `entry_point` is argv-split — NEVER `a && b` in one step; use one step per command (assemble → link → run). Assembly quotas are not assumed — ask the owner first. | `profiles/exec_linux.yaml` or `exec_3os.yaml` + explicit `runtime: nasm` |
 
 **Rejected is rejected.** Anything failing its gate is discarded (and counted), never
 "mostly accepted". See below for what you commit instead of the samples.
 
 ---
+
+## 1a. Multi-file examples and cross-example shared environments
+
+- **Single-file vs multi-file: invisible to the runner.** `files{}` maps
+  `relpath -> text` (subdirectories included); the cell's fresh temp dir gets all of
+  them. No flag needed. Unsafe paths (absolute, `..`) are rejected.
+- **One example creating files another reads**, or any 2+ examples that must run in
+  ONE environment: give them the SAME **`env_group`** string plus a **`group_order`**
+  integer (ascending; stable submission order breaks ties). The relay bundles them
+  into ONE cell on ONE runner — merged files (conflicting relpath ⇒ rejected, never
+  silently overwritten), concatenated steps in `group_order` order, ordered-union
+  dependencies, always run to completion (no early exit), per-step `example` attribution
+  in the result. Per example: all its steps must pass ⇒ that example is verified.
+- Members must share platform + runtime and may NOT carry `matrix:`.
+- v1 scope: an env-group is ONE cell — it counts once against that runner's 15 slots.
 
 ## 2. The 50-example publication cadence (exact)
 

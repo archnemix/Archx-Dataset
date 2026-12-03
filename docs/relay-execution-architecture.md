@@ -183,8 +183,10 @@ never inspects content beyond path validation.
   - macos: same set (Swift via system Xcode, Go/Kotlin/GCC via brew, gcc@14 →
     `gcc-14`, .NET via setup-dotnet)
   - windows: Python venvs, node-22, java-21, dotnet-6/8, rust-stable, go-1.23,
-    kotlin-2.1.10 (JetBrains zip), ruby-3.3, php-8.3, **no swift-6 and no gcc-14**
-    (no trustworthy toolchain source — route swift/C/C++ cells to linux/macOS)
+    kotlin-2.1.10 (JetBrains zip), ruby-3.3, php-8.3, **nasm + MinGW GCC** (choco;
+    `runtime: nasm` win64 cells: assemble + `gcc -nostdlib -lkernel32` link),
+    **no swift-6 and no gcc-14** (no trustworthy toolchain source — route
+    swift/C/C++ cells to linux/macOS)
   - Native-execution proof per OS: `.github/workflows/toolchain_matrix.yml`
     (hello-world in every wired language; NOT the relay path).
 - **macOS**: 10× minute multiplier — cells should be OS-specific; linux is the

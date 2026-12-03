@@ -288,21 +288,30 @@ def run_step(step, workdir, venv, runtime, job):
     if deps:
         ok, note = install_deps(deps, runtime, workdir, venv)
         if not ok:
-            return {"name": step["name"], "stdout": "", "stderr": note,
-                    "exit_code": 1, "timed_out": False, "category": "dependency_install_failed"}
+            out = {"name": step["name"], "stdout": "", "stderr": note,
+                   "exit_code": 1, "timed_out": False, "category": "dependency_install_failed"}
+            if step.get("example"):
+                out["example"] = step["example"]
+            return out
         dep_note = note + ("\n" if note else "")
     try:
         r = subprocess.run(argv, cwd=workdir, capture_output=True,
                            timeout=float(step.get("timeout", job.get("timeout", 60))),
                            env=child_env(),
-                           input=(job.get("stdin") or "").encode() or None)
-        return {"name": step["name"], "stdout": truncate(r.stdout),
-                "stderr": dep_note + truncate(r.stderr),
-                "exit_code": r.returncode, "timed_out": False,
-                "category": "success" if r.returncode == 0 else "checker_error"}
+                           input=((step.get("stdin", job.get("stdin"))) or "").encode() or None)
+        out = {"name": step["name"], "stdout": truncate(r.stdout),
+               "stderr": dep_note + truncate(r.stderr),
+               "exit_code": r.returncode, "timed_out": False,
+               "category": "success" if r.returncode == 0 else "checker_error"}
+        if step.get("example"):
+            out["example"] = step["example"]
+        return out
     except subprocess.TimeoutExpired as e:
-        return {"name": step["name"], "stdout": truncate(e.stdout), "stderr": truncate(e.stderr),
-                "exit_code": 124, "timed_out": True, "category": "timeout"}
+        out = {"name": step["name"], "stdout": truncate(e.stdout), "stderr": truncate(e.stderr),
+               "exit_code": 124, "timed_out": True, "category": "timeout"}
+        if step.get("example"):
+            out["example"] = step["example"]
+        return out
 
 def execute_cell(job):
     runtime = job.get("runtime", "python-3.12")

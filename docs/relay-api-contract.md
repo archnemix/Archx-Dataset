@@ -44,6 +44,23 @@ Paths must be relative POSIX (`a/b.py`); absolute and `..` segments are rejected
 Per-step `timeout`, `dependencies`. `stop_on_failure` (default true) stops the chain
 on first non-success. Single-step jobs can just set `entry_point`.
 
+**Env groups (cross-example compatibility)** — jobs carrying the SAME
+`env_group` string are bundled by the relay at submit time into ONE cell
+(`group/<slug>#<platform>/<runtime>`) executed on ONE runner in ONE shared
+workdir. Members are ordered by `group_order` (ascending; submission order
+breaks ties). Files are MERGED (a relpath supplied twice with different content
+⇒ `409`); steps are CONCATENATED in member order with per-step `example` set to
+the owning member's `job_id`; dependencies are the ordered union; every member
+contributes its own verdict via its steps. Members must share ONE `platform` and
+ONE `runtime` and may NOT carry a `matrix` (mutually exclusive). The group cell
+always runs to completion (`stop_on_failure` forced off) so no member is starved
+of its verdict. A member's artifacts land under `outputs/` as usual; the result's
+per-step `example` tags attribute stdout/stderr/exit code to each example.
+Example results are NOT auto-split per example — the integrator groups steps by
+their `example` key when scoring (a member passes iff ALL its steps pass).
+Use this for: example A creates a file that example B reads, or any N-way
+co-execution you need to verify in one environment.
+
 **Dependencies** — job-level (`dependencies[]`) and per-step (`steps[].dependencies[]`)
 are installed **inside the cell's own environment**, never into shared base images:
 `pip` (Python), `npm install --no-save` (Node), `go get` (Go, initializes `go.mod` if
@@ -62,17 +79,21 @@ selection is expressed purely at the job/matrix level; there is no per-file swit
 1. explicit `runtime` tag on the job (case-insensitive, lowercased);
 2. inference from file extensions in `files{}` (+ `files_variants{}`):
    `.py`→`python-3.12` · `.js/.mjs/.cjs/.jsx/.ts/.mts/.cts/.tsx/.html/.css/.scss`→`node-22` ·
-   `.java`→`java-21` · `.c/.h/.cc/.cpp/.cxx/.hpp/.hh`→`gcc-14` · `.cs`→`dotnet-8` ·
-   `.rs`→`rust-stable` · `.go`→`go-1.23` · `.swift`→`swift-6` · `.kt/.kts`→`kotlin-2` ·
-   `.rb`→`ruby-3.3` · `.php`→`php-8.3`
+   `.java`→`java-21` · `.c/.h/.cc/.cpp/.cxx/.hpp/.hh/.s`→`gcc-14` · `.cs`→`dotnet-8` ·
+   `.asm`→`nasm` · `.rs`→`rust-stable` · `.go`→`go-1.23` · `.swift`→`swift-6` ·
+   `.kt/.kts`→`kotlin-2` · `.rb`→`ruby-3.3` · `.php`→`php-8.3`
    (majority wins; a tie among languages ⇒ ambiguous ⇒ 422);
 3. the relay's `DEFAULT_RUNTIME` environment variable, if configured — otherwise the
    job is rejected `422` (mixed/unrecognizable files are never silently executed as
    the wrong language).
 Availability per OS: every tag above is wired on **linux**. On **macOS** every tag works
-too (`swift-6` via Xcode, `gcc-14` via brew). On **Windows**, `swift-6` and `gcc-14`
+too (`swift-6` via Xcode, `gcc-14` via brew, `nasm` via brew — nasm emits x86-64/macho64
+only; on Apple Silicon prefer `.s`+`gcc-14` for native arm64 output). On **Windows**, `swift-6` and `gcc-14`
 (plus `.c/.cpp` cells generally) are **not wired**; cells requesting them would queue
-forever — route them to linux/macOS.
+forever — route them to linux/macOS. `nasm` **is** wired on Windows (x86-64, win64
+objects; link with MinGW `gcc -nostdlib -lkernel32`). `.s` (GAS syntax) infers
+`gcc-14` (linux + macOS arm64 via brew gcc@14; on Apple Silicon this is the
+supported native assembly route).
 Inference lives in ONE place: `space/projects/dataset_verification/languages.py`;
 the runner workflows (`RUNTIME_TAGS`), `config/runner_budget.yaml` and this table
 must stay in sync with it. Explicit tags always win and are not rewritten.
@@ -143,7 +164,7 @@ report (409) and be discarded. For stuck batches.
 → {"worker_id": 1, "url": "https://<rand>.trycloudflare.com",
    "environment": {"platform": "linux", "os_version": "ubuntu-latest",
                    "runtimes": ["python-3.10","python-3.11","python-3.12","python-3.13", …],
-                   "max_concurrent_jobs": 4, "notes": "v4-push"}}
+                   "max_concurrent_jobs": 15, "notes": "v4-push"}}
 ← 200 {"worker_id": 1, "environment": {…}, "registered_at": "…",
        "last_seen_at": "…", "status": "idle|busy|draining|unresponsive"}
    422 url fails validation or worker_id outside linux 1-20 / macOS 21-40 / Windows 41-50 · 401 wrong key
@@ -169,12 +190,26 @@ The relay claims a cell atomically, then pushes the cell payload:
 Payload: `{"job_id","batch_id","cell","platform","runtime","files","steps","stdin",…}`
 (Auth: `Authorization: Bearer RUNNER_API_KEY` — the runner verifies it.)
 
+**`entry_point` is split into argv — there is NO shell.** `a && b` is parsed as one
+invalid argv, not two commands. Multi-command work = multiple `steps[]` entries
+(they run sequentially in the same workdir). Assembly: 3 steps, e.g.
+`nasm -f elf64 x.asm -o x.o` → `ld x.o -o x` → `./x` on linux;
+`nasm -f win64 x.asm -o x.o` → `gcc x.o -nostdlib -lkernel32 -o x.exe` → `x.exe` on Windows;
+`clang x.s -o x` → `./x` for arm64 GAS on macOS. Single-file vs multi-file is invisible
+to the runner — `files{}` maps relpaths (subdirectories included) into the workdir.
+
+**Env-group payload** (see §1) additionally carries: `env_group`, `examples`
+(ordered member base job_ids), `"base_job_id": "group:<env_group>"`, and each step in
+`steps[]` carries `"example": "<member_job_id>"`. Results therefore attribute
+stdout/stderr/exit/timed_out per example.
+
 ### Relay → Runner: POST {url}/shutdown   (best effort)
 Tells a superseded generation to stop accepting work and drain. Runner replies 200.
 
 ### POST /worker/result?worker_id&url
 Body = `ResultObject`: `{job_id, exit_code, timed_out, category, steps[], filesystem_state?,
-artifacts[], failure_reason?}`.
+artifacts[], failure_reason?}`. `steps[]` entries are `{name, stdout, stderr, exit_code,
+timed_out, category}` plus `"example": "<member_job_id>"` inside env-group cells.
 - `404` unknown cell · `409` not claimed by this instance (e.g. after supersede/cancel).
 - `category`: `success | timeout | dependency_install_failed | infra_failure | checker_error | not_applicable`.
   (`dependency_install_failed` covers all dependency ecosystems now — pip, npm, go get, cargo add.)

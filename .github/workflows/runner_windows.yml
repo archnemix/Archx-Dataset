@@ -65,6 +65,13 @@ jobs:
           echo "C:\kotlinc\bin" >> $env:GITHUB_PATH
           & C:\kotlinc\bin\kotlinc -version
 
+      - name: Install NASM + MinGW GCC (assembly lane)
+        shell: pwsh
+        run: |
+          choco install nasm mingw -y --no-progress
+          nasm -v
+          gcc --version | Select-Object -First 1
+
       - name: Install cloudflared (pinned 2026.11.2)
         shell: pwsh
         run: |
@@ -95,7 +102,7 @@ jobs:
           RUNNER_TUNNELS: "3"
           RUNNER_POLL_SECONDS: "60"
 
-          RUNTIME_TAGS: python-3.10,python-3.11,python-3.12,python-3.13,python-3.14,node-22,java-21,dotnet-6,dotnet-8,rust-stable,go-1.23,kotlin-2,ruby-3.3,php-8.3
+          RUNTIME_TAGS: python-3.10,python-3.11,python-3.12,python-3.13,python-3.14,node-22,java-21,dotnet-6,dotnet-8,rust-stable,go-1.23,kotlin-2,ruby-3.3,php-8.3,nasm
           MAX_CONCURRENT_JOBS: "15"
           RUNNER_LIFETIME_SECONDS: "21000"
           RUNNER_IDLE_TIMEOUT_SECONDS: "600"

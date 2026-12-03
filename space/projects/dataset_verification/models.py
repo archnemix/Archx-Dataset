@@ -5,6 +5,8 @@ Concepts
 Batch        — every submission is a batch; the batch as a whole gets one id.
 Job          — one example (multi-file, shared env, steps). Expanded server-side into
                *cells* when it carries a matrix (platform × runtime × stdin_cases).
+               Jobs carrying the same `env_group` are bundled server-side into ONE
+               cell (shared workdir, `group_order` order) for cross-example compatibility.
 Cell         — the executable unit (a row in the index). job_id = "<job_id>#<cell>".
 Step         — a command sequence executed in the SAME workdir/venv, in order
                (cross-example dependency, e.g. "create file" → "read it").
@@ -42,6 +44,9 @@ class JobSubmission(BaseModel):
     matrix: Optional[JobMatrix] = None
     timeout: float = 60                                    # per step unless step overrides
     stop_on_failure: bool = True
+    env_group: Optional[str] = None                        # 2+ jobs sharing this flag run in ONE
+                                                           # sandbox workdir (cross-example compat)
+    group_order: int = 0                                   # execution order inside the group (asc)
 
 class BatchSubmission(BaseModel):
     batch_id: Optional[str] = None

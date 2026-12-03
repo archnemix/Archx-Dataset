@@ -13,6 +13,7 @@ recovery requeues the cell.
 """
 import hashlib
 import json
+import re
 import logging
 import os
 import secrets
@@ -25,7 +26,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 from urllib.parse import urlparse
 
-from .models import (ArtifactMeta, BatchSubmission, JobMeta, JobSubmission, ResultObject,
+from .models import (JobStep, ArtifactMeta, BatchSubmission, JobMeta, JobSubmission, ResultObject,
                      SCHEMA)
 
 logger = logging.getLogger("archx_relay")
@@ -566,6 +567,82 @@ class Store:
             })
         return expanded
 
+    # ============ env-group expansion (cross-example shared env) ============
+    @staticmethod
+    def _group_slug(name: str) -> str:
+        slug = re.sub(r"[^A-Za-z0-9._-]+", "-", str(name)).strip("-")[:60]
+        return slug or "group"
+
+    def _expand_group(self, grp: List[JobSubmission], batch_id: str):
+        """N member jobs with the same env_group -> ONE cell whose steps run
+        sequentially in ONE workdir on ONE runner. Members are ordered by
+        group_order (stable, submission order breaks ties). Per-example verdicts
+        come from the per-step `example` tag in the result (see contract)."""
+        ordered = [j for _, j in sorted(enumerate(grp), key=lambda p: (p[1].group_order, p[0]))]
+        env_group = str(ordered[0].env_group)
+        platforms = {str(j.platform).lower() for j in ordered}
+        if len(platforms) != 1:
+            raise ValueError(f"env_group '{env_group}': members must share one platform, got {sorted(platforms)}")
+        runtimes = {str(j.runtime).lower() for j in ordered}
+        if len(runtimes) != 1:
+            raise ValueError(f"env_group '{env_group}': members must share one runtime, got {sorted(runtimes)}")
+        platform = platforms.pop()
+        runtime = runtimes.pop()
+        for j in ordered:
+            if j.matrix and (j.matrix.platforms or j.matrix.runtimes or j.matrix.stdin_cases):
+                raise ValueError(f"env_group '{env_group}': member {j.job_id or '?'} carries a matrix — "
+                                 f"matrix and env_group are mutually exclusive")
+        files: Dict[str, str] = {}
+        for j in ordered:
+            platform_files = dict(j.files)
+            platform_files.update((j.files_variants or {}).get(platform, {}))
+            for rel, content in platform_files.items():
+                if rel.startswith("/") or ".." in Path(rel).parts:
+                    raise ValueError(f"env_group '{env_group}': unsafe path '{rel}'")
+                if rel in files and files[rel] != content:
+                    raise ValueError(f"env_group '{env_group}': conflicting file '{rel}' "
+                                     f"supplied by more than one member")
+                files[rel] = content
+        steps = []
+        members = []
+        deps: List[str] = []
+        seen = set()
+        total_timeout = 60.0
+        for j in ordered:
+            base = j.job_id or gen_job_id()
+            member_steps = j.steps
+            if not member_steps and j.entry_point:
+                member_steps = [JobStep(name="run", entry_point=j.entry_point, timeout=j.timeout)]
+            if not member_steps:
+                raise ValueError(f"env_group '{env_group}': member {base} has no steps and no entry_point")
+            members.append(base)
+            total_timeout += j.timeout
+            for dep in (j.dependencies or []):
+                if dep not in seen:
+                    seen.add(dep)
+                    deps.append(dep)
+            for s in member_steps:
+                d = s.model_dump()
+                d["example"] = base
+                if d.get("stdin") is None and j.stdin is not None:
+                    d["stdin"] = j.stdin
+                steps.append(d)
+        slug = self._group_slug(env_group)
+        cell = f"group/{slug}"
+        cell_id = f"group-{slug}#{platform}/{runtime}".replace(" ", "-")
+        return [{
+            "job_id": cell_id, "base_job_id": f"group:{env_group}", "batch_id": batch_id,
+            "cell": cell, "platform": platform, "runtime": runtime, "files": files,
+            "steps": steps, "entry_point": None,
+            "dependencies": deps,
+            "network_required": any(j.network_required for j in ordered),
+            "stdin": None, "stdin_case": None, "timeout": total_timeout,
+            # always run every step: early exit would starve later examples of their verdict
+            "stop_on_failure": False,
+            "env_group": env_group, "examples": members,
+            "submitted_at": now(),
+        }]
+
     # ============ submission ============
     def submit_batch(self, batch: BatchSubmission) -> dict:
         with self.lock:
@@ -574,9 +651,17 @@ class Store:
             batch_id = batch.batch_id or gen_batch_id()
             if batch_id in self.batches:
                 raise ValueError(f"batch_id already exists: {batch_id}")
-            cell_metas = []
+            groups: Dict[str, List[JobSubmission]] = {}
+            payloads = []
             for job in batch.jobs:
-                for payload in self._expand_job(job, batch_id):
+                if job.env_group:
+                    groups.setdefault(str(job.env_group), []).append(job)
+                else:
+                    payloads.extend(self._expand_job(job, batch_id))
+            for grp in groups.values():
+                payloads.extend(self._expand_group(grp, batch_id))
+            cell_metas = []
+            for payload in payloads:
                     if payload["job_id"] in self.jobs:
                         raise ValueError(f"job_id already exists: {payload['job_id']}")
                     self._save_json(f"jobs/{payload['job_id']}.json", payload)
