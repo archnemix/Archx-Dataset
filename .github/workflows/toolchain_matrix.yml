@@ -95,6 +95,93 @@ jobs:
           print('kotlin extracted to', os.path.join(tmp, 'kotlinc'))
           EOF
 
+      - name: Assembly lane (nasm on linux/windows, arm64 clang .s on Apple Silicon, gcc GAS elsewhere)
+        shell: bash
+        run: |
+          set -e
+          cd "$RUNNER_TEMP"
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq nasm binutils
+            cat > hello.asm <<'ASM'
+          section .data
+          msg db "hello-nasm-linux", 10
+          len equ $ - msg
+          section .text
+          global _start
+          _start:
+            mov rax, 1
+            mov rdi, 1
+            mov rsi, msg
+            mov rdx, len
+            syscall
+            mov rax, 60
+            xor rdi, rdi
+            syscall
+          ASM
+            nasm -f elf64 hello.asm -o hello.o
+            ld hello.o -o hello_nasm
+            ./hello_nasm
+          elif [ "$RUNNER_OS" = "Windows" ]; then
+            choco install nasm mingw -y --no-progress
+            cat > hello.asm <<'ASM'
+          default rel
+          extern ExitProcess
+          global mainCRTStartup
+          section .text
+          mainCRTStartup:
+            sub rsp, 40
+            xor ecx, ecx
+            call ExitProcess
+          ASM
+            nasm -f win64 hello.asm -o hello_nasm.o
+            gcc hello_nasm.o -nostdlib -lkernel32 -o hello_nasm.exe
+            ./hello_nasm.exe
+            echo "nasm win64 assemble+link+run OK (exit $?)"
+          else
+            if [ "$(uname -m)" = "arm64" ]; then
+              cat > hello_arm.s <<'ASM'
+          .global _main
+          .p2align 2
+          _main:
+            mov x16, #4
+            mov x0, #1
+            adrp x1, msg@PAGE
+            add x1, x1, msg@PAGEOFF
+            mov x2, #16
+            svc #0x80
+            mov x16, #1
+            mov x0, #0
+            svc #0x80
+          .p2align 3
+          msg: .ascii "hello-asm-arm64\n"
+          ASM
+              clang hello_arm.s -o hello_arm
+              ./hello_arm
+              echo "arm64 assembly OK (clang integrated assembler)"
+            else
+              brew install nasm
+              cat > hello.asm <<'ASM'
+          section .data
+          msg db "hello-nasm-mac", 10
+          len equ $ - msg
+          section .text
+          global _main
+          _main:
+            mov rax, 0x2000004
+            mov rdi, 1
+            mov rsi, msg
+            mov rdx, len
+            syscall
+            mov rax, 0x2000001
+            xor rdi, rdi
+            syscall
+          ASM
+              nasm -f macho64 hello.asm -o hello.o
+              ld -macosx_version_min 11.0.0 -lSystem hello.o -o hello_nasm
+              ./hello_nasm
+            fi
+          fi
+
       - name: Hello-world in every wired language
         shell: bash
         run: |
@@ -163,5 +250,7 @@ jobs:
           ruby --version
           php --version | head -1
           if [ "$RUNNER_OS" != "Windows" ]; then command -v gcc-14 >/dev/null && gcc-14 --version | head -1 || echo "gcc-14 not on PATH here (linux: apt gcc-14; macos: brew gcc@14)"; fi
+          if [ "$RUNNER_OS" = "Windows" ]; then choco install nasm -y --no-progress >/dev/null 2>&1 || true; fi
+          command -v nasm >/dev/null && nasm -v || echo "nasm not on PATH"
 
 # Re-trigger: macOS leg was queue-cancelled by GitHub (no runner assigned).

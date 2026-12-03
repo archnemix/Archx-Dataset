@@ -18,6 +18,8 @@ EXTENSION_RUNTIME = {
     ".ts": "node-22", ".mts": "node-22", ".cts": "node-22", ".tsx": "node-22",
     ".html": "node-22", ".htm": "node-22", ".css": "node-22", ".scss": "node-22",
     ".java": "java-21",
+    ".asm": "nasm",   # NASM syntax only (linux x86-64, windows win64; macOS emits x86-64 Mach-O)
+    ".s": "gcc-14",    # GAS syntax (linux + macOS arm64 via gcc@14 / clang)
     ".c": "gcc-14", ".h": "gcc-14",
     ".cc": "gcc-14", ".cpp": "gcc-14", ".cxx": "gcc-14", ".hpp": "gcc-14", ".hh": "gcc-14",
     ".cs": "dotnet-8",
