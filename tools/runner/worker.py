@@ -18,10 +18,10 @@ Env:
                            paired with the wrong OS.
   RUNNER_OS               linux | windows | macos
   GITHUB_RUN_ID           set by Actions; otherwise a random suffix is used
-  RUNNER_LIFETIME_SECONDS default 20400 (5h40m < 6h GitHub hard limit)
+  RUNNER_LIFETIME_SECONDS default 21000 (5h50m < 6h GitHub hard limit; self-drains before kill)
   RUNTIME_TAGS            informational; runner attempts what it can, reports
                           not_applicable for unsupported cells
-  MAX_CONCURRENT_JOBS     default 4 (windows/macos workflows pass their own)
+  MAX_CONCURRENT_JOBS     default 4 (the GitHub workflows pass 15)
   BASE_VENV_DIR           base venvs to copy per job (linux/macos: /opt/venvs).
                            Each runner pre-builds >=5 disposable base environments
                            (python 3.10..3.14); every cell gets its own recreatable
@@ -90,7 +90,7 @@ RUNNER_MODE = os.environ.get("RUNNER_MODE", "hybrid").lower()   # hybrid | pull 
 RUNNER_TUNNELS = max(1, min(5, int(os.environ.get("RUNNER_TUNNELS", "2"))))
 RUNNER_POLL_SECONDS = float(os.environ.get("RUNNER_POLL_SECONDS", "60"))
 RUNNER_LOCAL_URL = os.environ.get("RUNNER_LOCAL_URL", "").rstrip("/")   # dev escape hatch
-LIFETIME = int(os.environ.get("RUNNER_LIFETIME_SECONDS", "20400"))
+LIFETIME = int(os.environ.get("RUNNER_LIFETIME_SECONDS", "21000"))
 MAX_CONCURRENT = int(os.environ.get("MAX_CONCURRENT_JOBS", "4"))
 BASE_VENV_DIR = Path(os.environ.get("BASE_VENV_DIR", "/opt/venvs"))
 DRAIN_GRACE_SECONDS = int(os.environ.get("DRAIN_GRACE_SECONDS", "900"))

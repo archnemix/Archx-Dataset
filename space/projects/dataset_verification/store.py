@@ -321,7 +321,7 @@ class Store:
         """Claim matchable queued cells (under lock), then POST them to runners
         (outside the lock). One push attempt per cell per tick; backoff on failure."""
         with self.lock:
-            claimed = self._claim_for_push_locked(max_claims=4)
+            claimed = self._claim_for_push_locked(max_claims=15)
         if not claimed:
             self._no_claim_streak = getattr(self, "_no_claim_streak", 0) + 1
             if self._no_claim_streak == 1 or self._no_claim_streak % 30 == 0:
@@ -346,7 +346,7 @@ class Store:
                     break
             self._settle_push(job_id, worker_id, used_url, ok)
 
-    def _claim_for_push_locked(self, max_claims: int = 4):
+    def _claim_for_push_locked(self, max_claims: int = 15):
         t = now()
         claimed = []
         for jid, earliest in list(self._push_next.items()):
