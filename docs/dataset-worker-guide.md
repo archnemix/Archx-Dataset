@@ -118,19 +118,56 @@ main ──► agent/<you>/<category>     cut fresh from main
 - If you detect benchmark overlap (decontamination) or license doubt → reject + report.
 - Never bypass gates with `--no-verify`, `force-push`, or "temporary" content in Git.
 
-## 5. Scheduler, runners, budget (fleet-wide, not per-worker)
+## 5. Execution model — three actions, one per OS, 15 jobs each, built-in parallelism
 
-- The relay assigns each cell to the **eligible same-OS worker with the fewest
-  in-flight cells** (runtime-tag match, `max_concurrent_jobs` cap, tie-break by lowest
-  worker_id). Pull (`/worker/next`) and push modes both honor this.
-- Runner capacities per generation: linux 4 slots · Windows 3 · macOS 2.
-- **Hard fleet cap: 5 concurrent runner generations** (cron linux+windows on main,
-  macOS dispatch-only, spare). Do not dispatch extra runners without integrator sign-off.
-- A GitHub workflow job = one fresh VM; parallelism across jobs (not within a job);
-  matrix fans out ≤256 cells per job; queue length is not capped, only concurrency is
-  (account plan — check *Settings → Actions* if you see `queued` forever).
-- One job per runner generation per OS; **30 parallel cells ≠ 30 jobs** — it's ~3–4
-  linux generations worth of slots (or raise `MAX_CONCURRENT_JOBS`, know your CPU/RAM).
+This is the **binding fleet design**. GitHub-hosted runners are the only runners.
+
+- **Three actions exist and no more runner kinds may be added:** `runner-linux`,
+  `runner-windows`, `runner-macos`. One action per OS. No matrices, no
+  per-language runners. Every language cell (any category) goes to the SAME action.
+- **Each action is self-parallel (15-way), not a matrix.** One workflow run = ONE fresh
+  VM with 15 consumer threads; each thread executes one cell in its own fresh,
+  isolated temp dir (`archxcell_*`, mkdtemp) with env scrubbing and a per-cell
+  timeout. "15 VMs" is realized as **15 isolated sandbox subprocesses inside the one
+  runner VM** — GitHub does not give nested VMs, and none are needed: isolation comes
+  from the per-cell temp dir + env, exactly like a worktree per task.
+- **One action runs up to 15 cells concurrently, of ANY category and ANY wired
+  language** (Python, Node, Java, Rust, Go, Ruby, PHP, Kotlin, .NET, swift, gcc-14,
+  nasm, …) — the dispatch is runtime-tag agnostic. A 16th cell is NOT accepted
+  beyond the 15-slot cap; the relay simply doesn't push more to that worker.
+- **Claim/return semantics (how the 15 flows work):** the relay
+  (`hf:archnemix/textual/...` bucket side — NOT Hugging Face Jobs; HF hosts the
+  bucket/data, the **relay** schedules) declares each cell to a reachable worker with
+  room. If 15 cells are claimable, one runner generation gets all 15 at once; if only
+  10 cells exist, 10 are delivered and results stream back per cell as they finish;
+  if fewer slots remain than cells, only the remaining slots are filled — **never
+  more than 15 concurrent, never more than what is left**. Batch-shaped results are
+  collected at batch level by the submitter via `wait_batch`.
+- **Runner lifecycle:** runs for ~6 h per generation — self-drains at
+  `RUNNER_LIFETIME_SECONDS=21000` (5 h 50 m, under GitHub's 6 h hard cap; the job's
+  `timeout-minutes: 359` is the backstop). Cadence is **every 5 h 30 m** on
+  Linux/Windows via paired crons (e.g. `0 */11 * * *` + `30 5,16 * * *` ⇒ 00:00,
+  05:30, 11:00, 16:30, 22:00 starts; 24 h isn't divisible by 5.5 h, so the wrap is a
+  2 h gap fully hidden by overlapping 6 h generations). macOS stays **dispatch-only**
+  (10× minute cost) — same 15 slots when a generation does run. Idle runners exit
+  after their idle timeout (linux/windows 600 s, macOS 300 s).
+- **HF/relay assignment law (how jobs are divided):** the relay assigns each queued
+  cell to the **eligible same-OS worker with the fewest in-flight cells** —
+  eligibility = platform match + runtime-tag match + no push-failure history +
+  in-flight < that worker's advertised `max_concurrent_jobs`; ties break to the lowest
+  worker_id. Overloaded workers get nothing until their in-flight count drops.
+  Pull backstop (`/worker/next`) requests exactly the worker's free slots, so
+  partial batches (3 free → 3 cells) are the norm, never over-delivery.
+- **Fleet budget:** ≤5 concurrent generations total. With 5 h 30 m cadence + 6 h
+  lifetime, a full Linux+Windows fleet is ~2 generations per OS at peak + at most one
+  macOS dispatch + 1 spare. **Do not raise `MAX_CONCURRENT_JOBS`, add crons, or
+  dispatch spares without integrator sign-off.**
+- A GitHub workflow job = one fresh VM; parallelism lives INSIDE the one action
+  (15 sandboxes), plus across generations (fleet). Matrix stays ≤256 cells but is
+  not used here by design.
+- **15 × heavy compiler jobs on a hosted VM (≈4 vCPU / 16 GB) will thrash CPU**;
+  light/medium verification cells are fine. If Rust/C++ build times degrade, the
+  integrator may cap heavy-language lanes separately — not workers.
 
 ## 6. Failure handling
 

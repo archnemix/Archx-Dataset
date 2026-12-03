@@ -150,17 +150,29 @@ never inspects content beyond path validation.
   claimed platform is not the one its range is reserved for. Once a runner submits with
   an ID, that ID is that OS's, always; re-registering it for another OS is rejected.
   Current production IDs: linux `1`, macOS `21`, Windows `41`.
-- `runner_linux.yml` / `runner_windows.yml` — cron every 5h (offset 10 min); `RUNNER_LIFETIME_SECONDS=20400`
-  (5h40m) **plus `RUNNER_IDLE_TIMEOUT_SECONDS=600`** — GitHub bills wall-clock, so a
-  runner with no pushed work exits after 10 idle minutes. `runner_macos.yml` has **no
+- `runner_linux.yml` / `runner_windows.yml` — start **every 5 h 30 m** via a cron pair
+  (linux: `0 */11 * * *` + `30 5,16 * * *`; windows: `10 */11 * * *` +
+  `40 5,16 * * *`). 24 h doesn't divide by 5.5 h, so the wrap is a 2 h gap hidden by
+  overlapping ~6 h generations. `RUNNER_LIFETIME_SECONDS=21000` (5 h 50 m, self-drains
+  before GitHub's 6 h hard kill; job `timeout-minutes: 359` as backstop) **plus
+  `RUNNER_IDLE_TIMEOUT_SECONDS=600`** — GitHub bills wall-clock, so a runner with no
+  pushed work exits after 10 idle minutes. `runner_macos.yml` has **no
   cron** — it fires on manual dispatch or on a push touching
   `control/roundtrip/trigger.txt` (10× minutes; 5-minute idle exit,
   `RUNNER_IDLE_TIMEOUT_SECONDS=300`) until macOS cells are routine.
   Each generation opens fresh quick tunnels; supersede via relay (same
   `worker_id`, new URL) + a `/shutdown` push to the old tunnels.
-- GitHub hard-kill at 6h ≫ 5h40m self-stop. Cron every 5h ⇒ overlap = one superseded
-  generation finishing its in-flight cell within the claim buffer.
-- ≤5 concurrent runners (linux ×2, windows ×1, macos ×1, spare ×1) enforced by
+- **15 concurrent cells per generation** (`MAX_CONCURRENT_JOBS=15` on all three OSes;
+  15 consumer threads, each cell isolated in its own `archxcell_*` temp dir). The relay
+  push tick claims up to 15 cells per tick (`_claim_for_push_locked(max_claims=15)`) and
+  `/worker/next` fills only free slots (`limit = free_slots()`), so a generation never
+  executes more than 15 or more than the remaining claimable cells — any category, any
+  wired language. HF hosts the bucket/data only; **the relay is the scheduler** and
+  assigns each cell to the eligible same-OS worker with the fewest in-flight cells
+  (runtime-tag match; ties → lowest worker_id).
+- GitHub hard-kill at 6h ≫ 5h50m self-stop. Cron every 5h30m ⇒ overlap = one
+  superseded generation draining its in-flight cells within the claim buffer.
+- ≤5 concurrent runners (linux ×2, windows ×2, macos ×1 on dispatch) enforced by
   `config/runner_budget.yaml` + review discipline.
 - Toolchains per runner prebuilt (and `cloudflared`, pinned to `2026.11.2`):
   - linux: Python 3.10–3.14 base venvs (≥5 sets, rebuilt per generation), node-22,
