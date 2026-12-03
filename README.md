@@ -11,6 +11,7 @@ sample *provably* correct rather than presumed correct.
 - [docs/relay-execution-architecture.md](docs/relay-execution-architecture.md) — relay → runner execution system (contract, security, lifecycle)
 - [docs/bucket-layout.md](docs/bucket-layout.md) — private HF Storage Bucket folder taxonomy
 - [docs/multi-agent-playbook.md](docs/multi-agent-playbook.md) — agent loop: assignment → submit → poll → accept → bucket
+- [docs/dataset-worker-guide.md](docs/dataset-worker-guide.md) — worker-facing law: verification per data kind, 50-example cadence, branch/receipt rules, fleet budget
 - [docs/hf-accounts.md](docs/hf-accounts.md) — two HF accounts, token boundaries, setup checklist
 - [docs/agent-branch-flow.md](docs/agent-branch-flow.md) — per-agent branches, gates, merge rules
 - [space/README.md](space/README.md) — relay space v4: deploy, push delivery, persistence
