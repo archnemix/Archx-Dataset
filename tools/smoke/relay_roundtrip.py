@@ -173,11 +173,11 @@ while time.time() < deadline:
                 failed = [s for s in result.get('steps', []) if s.get('exit_code')]
                 diagnostics = [signature for signature in ('LNK1104','LNK1181','link.exe','no such module',
                                'unable to load standard library','could not find','not found','not recognized',
-                               'unable to execute','rustup could not choose','ModuleNotFoundError','PermissionError')
+                               'unable to execute','rustup could not choose','ModuleNotFoundError','PermissionError','LNK4044','LNK2019','LNK1120','fatal error','cannot open','ENOENT','npm error','Cannot find module','not a valid Win32','kernel32.lib','libcmt.lib','MSVCRT.lib','link: extra operand','unexpected argument','unable to execute command')
                                if any(signature.lower() in st.get('stderr','').lower() for st in failed)]
                 # Only fixed canary identifiers and failure classes, never process output.
                 print(f"::error::probe={row['job_id']} reason={result.get('failure_reason')} "
-                      f"failed={[(s['name'], s['exit_code']) for s in failed]} classes={diagnostics}", flush=True)
+                      f"failed={[(s['name'], s['category'], s['exit_code']) for s in failed]} classes={diagnostics}", flush=True)
             log(f"runtime={row['runtime']} category={(row.get('result') or {}).get('category')}")
         cell = next(row for row in rows if row['cell'].startswith('group/'))
         r0 = cell.get("result") or {}

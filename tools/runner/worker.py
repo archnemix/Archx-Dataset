@@ -155,6 +155,12 @@ def child_env(workdir=None):
                   "RUSTUP_HOME", "RUSTUP_TOOLCHAIN", "CARGO_HOME"):
             if k in os.environ:
                 env[k] = os.environ[k]
+    if RUNNER_OS == "windows" and env.get("VCToolsInstallDir"):
+        # MSYS also ships a link.exe (a filesystem utility, not the MSVC linker).
+        # rustc invokes the linker from the child PATH, not from the setup shell.
+        msvc = Path(env["VCToolsInstallDir"]) / "bin" / "Hostx64" / "x64"
+        if (msvc / "link.exe").is_file():
+            env["PATH"] = str(msvc) + os.pathsep + env["PATH"]
     if workdir is not None:
         env.update(GEM_HOME=str(workdir / ".gems"), GEM_PATH=str(workdir / ".gems"),
                    COMPOSER_HOME=str(workdir / ".composer"))
@@ -271,10 +277,17 @@ def install_deps(deps, runtime, workdir, venv, run=subprocess.run):
                                env=child_env(workdir), capture_output=True, timeout=600)
             return (r.returncode == 0), truncate(r.stderr)
         if runtime.startswith("node"):
+            npm = ["npm"]
+            if os.name == "nt":
+                # Invoke the actual CLI with argv; npm.cmd adds a cmd.exe quoting layer.
+                node = shutil.which("node.exe")
+                if not node:
+                    return False, "Node executable unavailable"
+                npm = [node, str(Path(node).parent / "node_modules/npm/bin/npm-cli.js")]
             if not (workdir / "package.json").exists():
-                run(["npm", "init", "-y"], cwd=workdir,
+                run([*npm, "init", "-y"], cwd=workdir,
                                env=child_env(workdir), capture_output=True, timeout=120)
-            r = run(["npm", "install", "--no-fund", "--no-audit", "--no-save", *deps],
+            r = run([*npm, "install", "--no-fund", "--no-audit", "--no-save", *deps],
                                cwd=workdir, env=child_env(workdir), capture_output=True, timeout=600)
             return (r.returncode == 0), truncate(r.stderr)
         if runtime.startswith("go"):
@@ -333,6 +346,10 @@ def _run_step(step, workdir, venv, runtime, job, phase, services):
     argv = shlex.split(step["entry_point"], posix=(RUNNER_OS != "windows"))
     if venv and argv and os.path.basename(argv[0]) in ("python", "python3"):
         argv[0] = str(venv_python(venv))
+    if RUNNER_OS == "windows" and argv and Path(argv[0]).stem.lower() == "rustc":
+        linker = shutil.which("link.exe", path=child_env(workdir)["PATH"])
+        if linker and os.environ.get("VCToolsInstallDir"):
+            argv.extend(["-C", f"linker={linker}"])
     if argv and argv[0].startswith("./"):
         argv[0] = str(workdir / argv[0])
     elif argv and os.name == "nt":

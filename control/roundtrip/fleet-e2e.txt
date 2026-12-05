@@ -3,3 +3,4 @@ Retry with compiler installer and per-runtime diagnostics.
 Canonicalize the macOS temporary path; use Windows system tar for the GCC archive.
 Exercise Windows developer environment and macOS loopback startup under load.
 Check rendered screenshots and TSX/SCSS compilation with cell-local packages.
+Resolve native MSVC linker and launch the Windows npm CLI without shell quoting.
