@@ -18,7 +18,7 @@ permissions:
   contents: write  # publishes the runner log to the branch (same pattern as runner-macos)
 
 concurrency:
-  group: runner-windows-${{ inputs.isolated_e2e && 'test' || 'live' }}
+  group: runner-windows
   cancel-in-progress: false
 
 jobs:
@@ -50,6 +50,8 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: "1.23"
+      - uses: ilammy/msvc-dev-cmd@v1
+        with: {arch: x64}
       - uses: ./.github/actions/windows-toolchains
 
       - uses: ruby/setup-ruby@v1

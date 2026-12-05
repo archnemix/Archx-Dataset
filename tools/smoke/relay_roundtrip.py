@@ -141,8 +141,8 @@ job.update(env_group=prefix, group_order=2, steps=[dict(name="test", order=2, en
 job["files"]["prepare.py"] = "from pathlib import Path\nPath('prepared').touch()"
 job["files"]["main.py"] = "import idna, pathlib, urllib.request\nassert pathlib.Path('prepared').exists()\nport=pathlib.Path('port').read_text()\nassert urllib.request.urlopen('http://127.0.0.1:'+port+'/fixture.txt', timeout=5).read()==b'fixture'\n" + job["files"]["main.py"]
 service = dict(platform=WORKER_PLATFORM,runtime="python-3.12",job_id=prefix+"_app",env_group=prefix,group_order=1,
-               files={"fixture.txt":"fixture", "serve.py":"from http.server import HTTPServer, SimpleHTTPRequestHandler\nfrom pathlib import Path\ns=HTTPServer(('127.0.0.1',0),SimpleHTTPRequestHandler)\nPath('port').write_text(str(s.server_port))\ns.serve_forever()"},
-               steps=[dict(name="serve",entry_point="python serve.py",service_ready_file="port",timeout=15)])
+               files={"fixture.txt":"fixture", "serve.py":"from http.server import SimpleHTTPRequestHandler\nfrom socketserver import TCPServer\nfrom pathlib import Path\ns=TCPServer(('127.0.0.1',0),SimpleHTTPRequestHandler)\nPath('port').write_text(str(s.server_port))\ns.serve_forever()"},
+               steps=[dict(name="serve",entry_point="python serve.py",service_ready_file="port",timeout=90)])
 canaries = [] if os.environ.get("SMOKE_SCOPE") == "service-only" else runtime_cells(WORKER_PLATFORM,prefix)
 if canaries:
     advertised = set((worker.get('environment') or {}).get('runtimes') or [])
@@ -167,9 +167,13 @@ while time.time() < deadline:
             result = row.get('result') or {}
             if result.get('category') != 'success':
                 failed = [s for s in result.get('steps', []) if s.get('exit_code')]
+                diagnostics = [signature for signature in ('LNK1104','LNK1181','link.exe','no such module',
+                               'unable to load standard library','could not find','not found','not recognized',
+                               'unable to execute','rustup could not choose','ModuleNotFoundError','PermissionError')
+                               if any(signature.lower() in st.get('stderr','').lower() for st in failed)]
                 # Only fixed canary identifiers and failure classes, never process output.
                 print(f"::error::probe={row['job_id']} reason={result.get('failure_reason')} "
-                      f"failed={[(s['name'], s['exit_code']) for s in failed]}", flush=True)
+                      f"failed={[(s['name'], s['exit_code']) for s in failed]} classes={diagnostics}", flush=True)
             log(f"runtime={row['runtime']} category={(row.get('result') or {}).get('category')}")
         cell = next(row for row in rows if row['cell'].startswith('group/'))
         r0 = cell.get("result") or {}

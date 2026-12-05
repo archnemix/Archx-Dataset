@@ -23,7 +23,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: runner-macos-${{ inputs.isolated_e2e && 'test' || 'live' }}
+  group: runner-macos
   cancel-in-progress: false
 
 jobs:

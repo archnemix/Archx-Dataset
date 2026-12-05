@@ -148,7 +148,11 @@ def relay(method, path, body=None, query="", raw=None, timeout=60):
 def child_env(workdir=None):
     env = {"PATH": os.environ.get("PATH", ""), "HOME": os.environ.get("HOME", "")}
     if RUNNER_OS == "windows":
-        for k in ("SYSTEMROOT", "COMSPEC", "USERPROFILE", "TEMP", "TMP", "PATHEXT", "SDKROOT", "DEVELOPER_DIR", "LOCALAPPDATA", "APPDATA", "ProgramFiles", "ProgramFiles(x86)"):
+        for k in ("SYSTEMROOT", "COMSPEC", "USERPROFILE", "TEMP", "TMP", "PATHEXT", "SDKROOT", "DEVELOPER_DIR", "LOCALAPPDATA", "APPDATA", "ProgramFiles", "ProgramFiles(x86)",
+                  "ProgramW6432", "ProgramData", "SystemDrive", "INCLUDE", "LIB", "LIBPATH",
+                  "VCToolsInstallDir", "VCINSTALLDIR", "VSINSTALLDIR", "WindowsSdkDir",
+                  "WindowsSDKVersion", "UniversalCRTSdkDir", "UCRTVersion", "JAVA_HOME",
+                  "RUSTUP_HOME", "RUSTUP_TOOLCHAIN", "CARGO_HOME"):
             if k in os.environ:
                 env[k] = os.environ[k]
     if workdir is not None:
@@ -248,6 +252,10 @@ def install_deps(deps, runtime, workdir, venv, run=subprocess.run):
     """
     if not deps:
         return True, ""
+    if os.name == "nt":
+        invoke = run
+        def run(argv, **kwargs):
+            return invoke([shutil.which(argv[0]) or argv[0], *argv[1:]], **kwargs)
     if any(not dep.strip() or dep.startswith("-") for dep in deps):
         return False, "expected dependency names, not installer flags"
     try:
@@ -327,6 +335,9 @@ def _run_step(step, workdir, venv, runtime, job, phase, services):
         argv[0] = str(venv_python(venv))
     if argv and argv[0].startswith("./"):
         argv[0] = str(workdir / argv[0])
+    elif argv and os.name == "nt":
+        # CreateProcess only adds .exe; resolve PATHEXT for e.g. kotlinc.bat.
+        argv[0] = shutil.which(argv[0]) or argv[0]
     deps = step.get("dependencies") or []
     dep_note = ""
     if deps:
@@ -402,7 +413,7 @@ def execute_cell(job):
                 return {"job_id": job["job_id"], "exit_code": 1, "timed_out": False,
                         "category": "dependency_install_failed", "steps": [step_res],
                         "filesystem_state": None, "artifacts": [],
-                        "failure_reason": "job-level pip install failed"}
+                        "failure_reason": "job-level dependency install failed"}
 
         before = manifest(workdir)
         steps = job.get("steps")
