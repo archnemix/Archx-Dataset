@@ -173,7 +173,7 @@ while time.time() < deadline:
                 failed = [s for s in result.get('steps', []) if s.get('exit_code')]
                 diagnostics = [signature for signature in ('LNK1104','LNK1181','link.exe','no such module',
                                'unable to load standard library','could not find','not found','not recognized',
-                               'unable to execute','rustup could not choose','ModuleNotFoundError','PermissionError','LNK4044','LNK2019','LNK1120','fatal error','cannot open','ENOENT','npm error','Cannot find module','not a valid Win32','kernel32.lib','libcmt.lib','MSVCRT.lib','link: extra operand','unexpected argument','unable to execute command')
+                               'unable to execute','rustup could not choose','ModuleNotFoundError','PermissionError','LNK4044','LNK2019','LNK1120','fatal error','cannot open','ENOENT','npm error','Cannot find module','not a valid Win32','kernel32.lib','libcmt.lib','MSVCRT.lib','link: extra operand','unexpected argument','unable to execute command','input line is too long',"'node' is not recognized", "'cmd' is not recognized", "'npm' is not recognized", "'node.exe' is not recognized",'esbuild/install.js','node install.js','postinstall','Could not find or load main class')
                                if any(signature.lower() in st.get('stderr','').lower() for st in failed)]
                 # Only fixed canary identifiers and failure classes, never process output.
                 print(f"::error::probe={row['job_id']} reason={result.get('failure_reason')} "

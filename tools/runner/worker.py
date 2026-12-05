@@ -161,6 +161,15 @@ def child_env(workdir=None):
         msvc = Path(env["VCToolsInstallDir"]) / "bin" / "Hostx64" / "x64"
         if (msvc / "link.exe").is_file():
             env["PATH"] = str(msvc) + os.pathsep + env["PATH"]
+    if RUNNER_OS == "windows":
+        # setup actions and VsDevCmd prepend overlapping PATHs. cmd.exe drops
+        # oversized environment values, breaking npm lifecycle scripts.
+        paths = {}
+        for part in env["PATH"].split(os.pathsep):
+            part = part.strip('"')
+            if part and os.path.isdir(part):
+                paths.setdefault(os.path.normcase(os.path.normpath(part)), part)
+        env["PATH"] = os.pathsep.join(paths.values())
     if workdir is not None:
         env.update(GEM_HOME=str(workdir / ".gems"), GEM_PATH=str(workdir / ".gems"),
                    COMPOSER_HOME=str(workdir / ".composer"))
@@ -277,6 +286,7 @@ def install_deps(deps, runtime, workdir, venv, run=subprocess.run):
                                env=child_env(workdir), capture_output=True, timeout=600)
             return (r.returncode == 0), truncate(r.stderr)
         if runtime.startswith("node"):
+            npm_env = child_env(workdir)
             npm = ["npm"]
             if os.name == "nt":
                 # Invoke the actual CLI with argv; npm.cmd adds a cmd.exe quoting layer.
@@ -284,11 +294,17 @@ def install_deps(deps, runtime, workdir, venv, run=subprocess.run):
                 if not node:
                     return False, "Node executable unavailable"
                 npm = [node, str(Path(node).parent / "node_modules/npm/bin/npm-cli.js")]
+                # npm prepends node_modules/.bin to PATH for child scripts. Keep
+                # node, git, Windows tools and native build tools discoverable
+                # without carrying every unrelated hosted SDK into cmd.exe.
+                tools = ("node.exe", "git.exe", "python.exe", "cl.exe", "msbuild.exe", "cmake.exe", "gcc.exe", "cmd.exe", "powershell.exe")
+                dirs = [str(Path(p).parent) for name in tools if (p := shutil.which(name, path=npm_env["PATH"]))]
+                npm_env["PATH"] = os.pathsep.join(dict.fromkeys(dirs))
             if not (workdir / "package.json").exists():
                 run([*npm, "init", "-y"], cwd=workdir,
-                               env=child_env(workdir), capture_output=True, timeout=120)
+                               env=npm_env, capture_output=True, timeout=120)
             r = run([*npm, "install", "--no-fund", "--no-audit", "--no-save", *deps],
-                               cwd=workdir, env=child_env(workdir), capture_output=True, timeout=600)
+                               cwd=workdir, env=npm_env, capture_output=True, timeout=600)
             return (r.returncode == 0), truncate(r.stderr)
         if runtime.startswith("go"):
             if not (workdir / "go.mod").exists():
@@ -352,6 +368,12 @@ def _run_step(step, workdir, venv, runtime, job, phase, services):
             argv.extend(["-C", f"linker={linker}"])
     if argv and argv[0].startswith("./"):
         argv[0] = str(workdir / argv[0])
+    elif os.name == "nt" and argv and argv[0].lower() in {"kotlinc", "kotlinc.bat"}:
+        launcher = shutil.which("kotlinc.bat")
+        if launcher:
+            home = Path(launcher).parent.parent
+            argv = ["java", f"-Dkotlin.home={home}", "-cp", str(home / "lib/kotlin-compiler.jar"),
+                    "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler", *argv[1:]]
     elif argv and os.name == "nt":
         # CreateProcess only adds .exe; resolve PATHEXT for e.g. kotlinc.bat.
         argv[0] = shutil.which(argv[0]) or argv[0]
