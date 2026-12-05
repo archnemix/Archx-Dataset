@@ -44,6 +44,22 @@ Paths must be relative POSIX (`a/b.py`); absolute and `..` segments are rejected
 Per-step `timeout`, `dependencies`. `stop_on_failure` (default true) stops the chain
 on first non-success. Single-step jobs can just set `entry_point`.
 
+**Ordered entry points.** Give each command its own `steps[]` entry. Optional integer
+`order` sorts within a member (ascending, default zero, stable ties); `group_order`
+sorts the examples. For a long-running app set `service_ready_file: "port.txt"`
+on its launch step. Bind to loopback port 0, then publish the chosen port in that
+new file (atomically) once ready. Later steps can run tests or a screenshot tool;
+write deliverables under `outputs/`. Startup waits at most the step timeout; the
+runner cleans up the service at the end. A successful launch is not a passing app test.
+
+**Per-step network diagnostics.** `observe_network: true` on a foreground step adds
+`connect_syscalls` counts by `install` and `execute` phase on Linux via strace.
+Only descendants of that invocation are counted. No packet bodies, addresses or
+host-wide capture. An absent phase did not run under observation; null means no
+measurement, not offline. Windows/macOS have no equivalent backend. Counts are
+attempts (including local sockets), not bytes or proof of internet access. This is
+not an egress firewall. Job-level installs and service lifetimes are not traced.
+
 **Env groups (cross-example compatibility)** — jobs carrying the SAME
 `env_group` string are bundled by the relay at submit time into ONE cell
 (`group/<slug>#<platform>/<runtime>`) executed on ONE runner in ONE shared
@@ -66,7 +82,7 @@ are installed **inside the cell's own environment**, never into shared base imag
 `pip` (Python), `npm install --no-save` (Node), `go get` (Go, initializes `go.mod` if
 absent), `cargo add` (Rust, initializes `Cargo.toml` if absent). Java, .NET, Swift and
 Kotlin resolve through the project's build file (`pom.xml` / `build.gradle` / `*.csproj` /
-`Package.swift`) — the runner notes this in stderr instead of silently dropping them.
+`Package.swift`) — submit the build file and a restore/build step; an unsupported dependency list fails instead of silently succeeding.
 
 **Environment identity** — every cell executes in a **fresh temporary directory**.
 Steps of one cell SHARE that environment (workdir + copied base venv). If two sets of
@@ -88,12 +104,10 @@ selection is expressed purely at the job/matrix level; there is no per-file swit
    the wrong language).
 Availability per OS: every tag above is wired on **linux**. On **macOS** every tag works
 too (`swift-6` via Xcode, `gcc-14` via brew, `nasm` via brew — nasm emits x86-64/macho64
-only; on Apple Silicon prefer `.s`+`gcc-14` for native arm64 output). On **Windows**, `swift-6` and `gcc-14`
-(plus `.c/.cpp` cells generally) are **not wired**; cells requesting them would queue
-forever — route them to linux/macOS. `nasm` **is** wired on Windows (x86-64, win64
-objects; link with MinGW `gcc -nostdlib -lkernel32`). `.s` (GAS syntax) infers
-`gcc-14` (linux + macOS arm64 via brew gcc@14; on Apple Silicon this is the
-supported native assembly route).
+only; on Apple Silicon prefer `.s`+`gcc-14` for native arm64 output). Windows installs WinLibs GCC/G++ 14, Swift.Toolchain 6, NASM and FFmpeg before advertising them.
+The common default inventory on **each OS** is Python 3.10–3.14, Node 22 (JS; TS/JSX/web assets need their project tooling), Java 21, Kotlin 2, .NET 6/8 (C#), Go 1.23, Rust stable, Swift 6, Ruby 3.3, PHP 8.3, C/C++/GAS (GCC 14), NASM and FFmpeg (media tool).
+Select via `runtime`, not a filename or an OS-specific runner ID.
+
 Inference lives in ONE place: `space/projects/dataset_verification/languages.py`;
 the runner workflows (`RUNTIME_TAGS`), `config/runner_budget.yaml` and this table
 must stay in sync with it. Explicit tags always win and are not rewritten.

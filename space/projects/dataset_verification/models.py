@@ -19,6 +19,9 @@ from pydantic import BaseModel, Field
 SCHEMA = 4
 
 class JobStep(BaseModel):
+    order: int = 0  # stable ascending; ties retain array order
+    service_ready_file: Optional[str] = None  # keep process alive until cell cleanup
+    observe_network: bool = False  # opt-in process-tree connect syscall counts
     name: str
     entry_point: str
     timeout: float = 60

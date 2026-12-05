@@ -9,6 +9,7 @@ committed log file under control/roundtrip/results/.
 Exit code 0 = PASS, 1 = FAIL. Never prints values stored in secrets or
 variables — only set/unset-style booleans, statuses and hashes.
 """
+from runtime_cells import runtime_cells
 import hashlib
 import json
 import os
@@ -55,12 +56,7 @@ def req(method, path, body=None):
         hint = ""
         if e.code == 404 and urllib.parse.urlparse(base).path in ("", "/"):
             hint = " — RELAY_URL is missing the mount prefix (expected something like https://<space>.hf.space/dataset_verification)"
-        detail = ""
-        try:
-            detail = " body=" + e.read().decode(errors="replace")[:300]
-        except Exception:
-            pass
-        log(f"HTTP {e.code} on {method} {path}{hint}{detail}")
+        log(f"HTTP {e.code} on {method} {path}{hint}")
         raise SystemExit(1)
     except urllib.error.URLError:
         log(f"NETWORK error on {method} {path}")
@@ -138,9 +134,16 @@ job = {
     "entry_point": "python main.py",
     "timeout": 300,
 }
-batch_id = f"batch_smoke_{ts}"
-code, payload = req("POST", "/desktop/batch", {"batch_id": batch_id, "jobs": [job]})
-log(f"submit: {code} {payload.decode()[:300]}")
+prefix = job["job_id"]
+job.update(env_group=prefix, group_order=2, dependencies=["idna==3.10"])
+job["files"]["main.py"] = "import idna, pathlib, urllib.request\nport=pathlib.Path('port').read_text()\nassert urllib.request.urlopen('http://127.0.0.1:'+port+'/fixture.txt', timeout=5).read()==b'fixture'\n" + job["files"]["main.py"]
+service = dict(platform=WORKER_PLATFORM,runtime="python-3.12",job_id=prefix+"_app",env_group=prefix,group_order=1,
+               files={"fixture.txt":"fixture", "serve.py":"from http.server import HTTPServer, SimpleHTTPRequestHandler\nfrom pathlib import Path\ns=HTTPServer(('127.0.0.1',0),SimpleHTTPRequestHandler)\nPath('port').write_text(str(s.server_port))\ns.serve_forever()"},
+               steps=[dict(name="serve",entry_point="python serve.py",service_ready_file="port",timeout=15)])
+canaries = runtime_cells(WORKER_PLATFORM,prefix)
+batch_id = f"batch_{prefix}"
+code, payload = req("POST", "/desktop/batch", {"batch_id": batch_id, "jobs": [job, service, *canaries]})
+log(f"submit: {code}")
 if code != 200:
     log(f"FAIL — unexpected submit status {code}")
     sys.exit(1)
@@ -152,14 +155,14 @@ while time.time() < deadline:
     _code, payload = req("GET", f"/desktop/batch/{batch_id}")
     d = json.loads(payload)
     if d["status"] == "complete":
-        cell = d["results"][0]
+        rows = d["results"]
+        for row in rows:
+            log(f"runtime={row['runtime']} category={(row.get('result') or {}).get('category')}")
+        cell = next(row for row in rows if row['cell'].startswith('group/'))
         r0 = cell.get("result") or {}
         steps = r0.get("steps") or []
         log(f"cell: {cell['job_id']}")
         log(f"category: {r0.get('category')}")
-        for i, s in enumerate(steps):
-            log(f"step[{i}] exit={s.get('exit_code')} timed_out={s.get('timed_out')} "
-                f"stdout-tail={(s.get('stdout') or '')[-200:]!r} stderr-tail={(s.get('stderr') or '')[-200:]!r}")
         arts = r0.get("artifacts") or []
         log(f"artifact count: {len(arts)}")
         artifact_ok = False
@@ -170,10 +173,10 @@ while time.time() < deadline:
             sha_ok = (digest == a.get("sha256"))
             log(f"artifact {a.get('path')}: http={acode} bytes={len(adata)} "
                 f"sha256={digest} relay-sha256-match={sha_ok}")
-            log(f"artifact content: {text.strip()!r}")
             if a.get("path") == "outputs/arch.txt" and text.startswith(marker) and sha_ok:
                 artifact_ok = True
-        ok = r0.get("category") == "success" and artifact_ok
+        ok = (artifact_ok and [s.get("example") for s in steps] == [service["job_id"],prefix]
+              and len(rows) == 1 + len(canaries) and all((r.get("result") or {}).get("category") == "success" for r in rows))
         req("GET", f"/desktop/batch/{batch_id}?consume=true")
         log("batch consumed")
         if not ok:

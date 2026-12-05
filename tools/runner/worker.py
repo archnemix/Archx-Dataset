@@ -148,7 +148,7 @@ def relay(method, path, body=None, query="", raw=None, timeout=60):
 def child_env():
     env = {"PATH": os.environ.get("PATH", ""), "HOME": os.environ.get("HOME", "")}
     if RUNNER_OS == "windows":
-        for k in ("SYSTEMROOT", "COMSPEC", "USERPROFILE", "TEMP", "TMP", "PATHEXT"):
+        for k in ("SYSTEMROOT", "COMSPEC", "USERPROFILE", "TEMP", "TMP", "PATHEXT", "SDKROOT", "DEVELOPER_DIR", "LOCALAPPDATA", "APPDATA", "ProgramFiles", "ProgramFiles(x86)"):
             if k in os.environ:
                 env[k] = os.environ[k]
     env["PYTHONDONTWRITEBYTECODE"] = "1"
@@ -235,7 +235,7 @@ def upload_artifacts(workdir: Path, job):
                      "sha256": meta["sha256"]})
     return refs
 
-def install_deps(deps, runtime, workdir, venv):
+def install_deps(deps, runtime, workdir, venv, run=subprocess.run):
     """Install user-supplied libraries inside the cell. Returns (ok, note).
 
     pip (python) / npm (node) / go get (go) / cargo add (rust). java, dotnet,
@@ -249,44 +249,78 @@ def install_deps(deps, runtime, workdir, venv):
         if "python" in runtime:
             if venv is None:
                 return False, "venv unavailable"
-            r = subprocess.run([str(venv_python(venv)), "-m", "pip", "install", "-q", *deps],
-                               capture_output=True, timeout=600)
+            r = run([str(venv_python(venv)), "-m", "pip", "install", "-q", *deps], cwd=workdir,
+                               env=child_env(), capture_output=True, timeout=600)
             return (r.returncode == 0), truncate(r.stderr)
         if runtime.startswith("node"):
             if not (workdir / "package.json").exists():
-                subprocess.run(["npm", "init", "-y"], cwd=workdir,
-                               capture_output=True, timeout=120)
-            r = subprocess.run(["npm", "install", "--no-fund", "--no-audit", "--no-save", *deps],
-                               cwd=workdir, capture_output=True, timeout=600)
+                run(["npm", "init", "-y"], cwd=workdir,
+                               env=child_env(), capture_output=True, timeout=120)
+            r = run(["npm", "install", "--no-fund", "--no-audit", "--no-save", *deps],
+                               cwd=workdir, env=child_env(), capture_output=True, timeout=600)
             return (r.returncode == 0), truncate(r.stderr)
         if runtime.startswith("go"):
             if not (workdir / "go.mod").exists():
-                subprocess.run(["go", "mod", "init", "archxcell"], cwd=workdir,
-                               capture_output=True, timeout=120)
-            r = subprocess.run(["go", "get", *deps], cwd=workdir,
-                               capture_output=True, timeout=600)
+                run(["go", "mod", "init", "archxcell"], cwd=workdir,
+                               env=child_env(), capture_output=True, timeout=120)
+            r = run(["go", "get", *deps], cwd=workdir,
+                               env=child_env(), capture_output=True, timeout=600)
             return (r.returncode == 0), truncate(r.stderr)
         if runtime.startswith("rust"):
             if not (workdir / "Cargo.toml").exists():
-                subprocess.run(["cargo", "init", "--bin", "--name", "cell"], cwd=workdir,
-                               capture_output=True, timeout=120)
-            r = subprocess.run(["cargo", "add", *deps], cwd=workdir,
-                               capture_output=True, timeout=600)
+                run(["cargo", "init", "--bin", "--name", "cell"], cwd=workdir,
+                               env=child_env(), capture_output=True, timeout=120)
+            r = run(["cargo", "add", *deps], cwd=workdir,
+                               env=child_env(), capture_output=True, timeout=600)
             return (r.returncode == 0), truncate(r.stderr)
-        return True, (f"note: dependencies for {runtime} resolve through the project's "
+        return False, (f"declare dependencies for {runtime} resolve through the project's "
                       f"build file (pom.xml / build.gradle / *.csproj / Package.swift)")
+    except OSError as e:
+        return False, f"dependency installer unavailable: {type(e).__name__}"
     except subprocess.TimeoutExpired:
         return False, "dependency install timed out (600s)"
 
 
-def run_step(step, workdir, venv, runtime, job):
+def run_step(step, workdir, venv, runtime, job, services):
+    # Aggregate syscalls from this command and its children only. Never record
+    # socket addresses or payloads, or inspect another concurrent cell.
+    observations = {}
+    def phase(name):
+        def run(argv, **kwargs):
+            if not step.get("observe_network"):
+                return subprocess.run(argv, **kwargs)
+            observations.setdefault(name, None)
+            if RUNNER_OS != "linux" or not shutil.which("strace"):
+                return subprocess.run(argv, **kwargs)
+            with tempfile.TemporaryFile(mode="w+b") as summary:
+                try:
+                    return subprocess.run(["strace", "-f", "-c", "-e", "trace=connect",
+                                           "-o", f"/proc/self/fd/{summary.fileno()}", "--", *argv],
+                                          pass_fds=(summary.fileno(),), **kwargs)
+                finally:
+                    summary.seek(0)
+                    lines = summary.read().decode(errors="replace").splitlines()
+                    for line in lines:
+                        fields = line.split()
+                        if fields and fields[-1] == "total":
+                            observations[name] = (observations[name] or 0) + int(fields[3])
+        return run
+    out = _run_step(step, workdir, venv, runtime, job, phase, services)
+    if step.get("observe_network"):
+        out["connect_syscalls"] = observations
+    return out
+
+
+def _run_step(step, workdir, venv, runtime, job, phase, services):
     argv = shlex.split(step["entry_point"], posix=(RUNNER_OS != "windows"))
     if venv and argv and os.path.basename(argv[0]) in ("python", "python3"):
         argv[0] = str(venv_python(venv))
+    if argv and argv[0].startswith("./"):
+        argv[0] = str(workdir / argv[0])
     deps = step.get("dependencies") or []
     dep_note = ""
     if deps:
-        ok, note = install_deps(deps, runtime, workdir, venv)
+        ok, note = install_deps(deps, runtime, workdir, venv, phase("install"))
         if not ok:
             out = {"name": step["name"], "stdout": "", "stderr": note,
                    "exit_code": 1, "timed_out": False, "category": "dependency_install_failed"}
@@ -295,7 +329,25 @@ def run_step(step, workdir, venv, runtime, job):
             return out
         dep_note = note + ("\n" if note else "")
     try:
-        r = subprocess.run(argv, cwd=workdir, capture_output=True,
+        if step.get("service_ready_file"):
+            ready = (workdir / step["service_ready_file"]).resolve()
+            if not ready.is_relative_to(workdir) or ready.exists():
+                raise ValueError("service readiness marker must be new and cell-local")
+            proc = subprocess.Popen(argv, cwd=workdir, env=child_env(), stdin=subprocess.DEVNULL,
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                    start_new_session=os.name != "nt")
+            services.append(proc)
+            deadline = time.monotonic() + float(step.get("timeout", 60))
+            while proc.poll() is None and not ready.is_file():
+                if time.monotonic() >= deadline:
+                    raise subprocess.TimeoutExpired(argv, step.get("timeout", 60))
+                time.sleep(.05)
+            ok = ready.is_file() and proc.poll() is None
+            return {"name": step["name"], "stdout": "", "stderr": dep_note,
+                    "exit_code": 0 if ok else 1, "timed_out": False,
+                    "category": "success" if ok else "checker_error",
+                    **({"example": step["example"]} if step.get("example") else {})}
+        r = phase("execute")(argv, cwd=workdir, capture_output=True,
                            timeout=float(step.get("timeout", job.get("timeout", 60))),
                            env=child_env(),
                            input=((step.get("stdin", job.get("stdin"))) or "").encode() or None)
@@ -315,6 +367,7 @@ def run_step(step, workdir, venv, runtime, job):
 
 def execute_cell(job):
     runtime = job.get("runtime", "python-3.12")
+    services = []
     workdir = Path(tempfile.mkdtemp(prefix="archxcell_"))
     try:
         for rel, content in (job.get("files") or {}).items():
@@ -350,7 +403,7 @@ def execute_cell(job):
         for step in steps:
             if not step.get("entry_point"):
                 continue
-            r = run_step(step, workdir, venv, runtime, job)
+            r = run_step(step, workdir, venv, runtime, job, services)
             results.append(r)
             if r["category"] != "success":
                 final = r["category"]
@@ -358,7 +411,7 @@ def execute_cell(job):
                     break
         artifacts = upload_artifacts(workdir, job)
         fs = filesystem_state(workdir, before)
-        exit_code = results[-1]["exit_code"] if results else 1
+        exit_code = next((r["exit_code"] for r in results if r["exit_code"]), 0 if results else 1)
         return {"job_id": job["job_id"], "exit_code": exit_code,
                 "timed_out": any(r.get("timed_out") for r in results),
                 "category": final, "steps": results,
@@ -369,6 +422,19 @@ def execute_cell(job):
                 "category": "infra_failure", "steps": [], "filesystem_state": None,
                 "artifacts": [], "failure_reason": e.__class__.__name__}
     finally:
+        for proc in reversed(services):
+            try:
+                if os.name == "nt":
+                    if proc.poll() is None:
+                        subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                                       capture_output=True, timeout=15)
+                else:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                proc.wait(timeout=5)
+            except (ProcessLookupError, subprocess.TimeoutExpired):
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.wait()
         shutil.rmtree(workdir, ignore_errors=True)
 
 def handle_cell(job):

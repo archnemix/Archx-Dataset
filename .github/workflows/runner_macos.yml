@@ -72,9 +72,11 @@ jobs:
             6.0.x
             8.0.x
 
-      - name: Install Go (brew), Kotlin (brew), GCC 14 (brew); Swift ships with Xcode
+      - uses: actions/setup-go@v5
+        with: {go-version: "1.23"}
+      - name: Install Kotlin (brew), GCC 14 (brew); Swift ships with Xcode
         run: |
-          brew install go kotlin gcc@14
+          brew install kotlin gcc@14
           echo "$(brew --prefix gcc@14)/bin" >> "$GITHUB_PATH"
           go version
           kotlinc -version

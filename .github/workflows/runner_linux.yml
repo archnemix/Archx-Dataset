@@ -35,7 +35,7 @@ jobs:
         run: |
           mkdir -p control/roundtrip/results
           set -o pipefail
-          { echo "== apt update/install =="; sudo apt-get update; sudo apt-get install -y nasm gcc g++ make ffmpeg gcc-14 g++-14; } \
+          { echo "== apt update/install =="; sudo apt-get update; sudo apt-get install -y strace nasm gcc g++ make ffmpeg gcc-14 g++-14; } \
             2>&1 | tee "control/roundtrip/results/runner-linux-${GITHUB_RUN_ID}.log"
 
       - uses: actions/setup-python@v5
