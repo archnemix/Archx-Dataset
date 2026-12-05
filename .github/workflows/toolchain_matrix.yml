@@ -50,12 +50,14 @@ jobs:
         with:
           go-version: "1.23"
       - uses: dtolnay/rust-toolchain@stable
+      - uses: ./.github/actions/windows-toolchains
+        if: runner.os == 'Windows'
       - name: Install Swift 6.0.3
         shell: bash
         run: |
           set -e
           if [ "$RUNNER_OS" = "Windows" ]; then
-            echo "swift-6 not wired on windows (no trustworthy toolchain source) - skipping"
+            swiftc --version
             exit 0
           elif [ "$RUNNER_OS" = "macOS" ]; then
             swift --version
@@ -122,7 +124,6 @@ jobs:
             ld hello.o -o hello_nasm
             ./hello_nasm
           elif [ "$RUNNER_OS" = "Windows" ]; then
-            choco install nasm mingw -y --no-progress
             cat > hello.asm <<'ASM'
           default rel
           extern ExitProcess
@@ -206,11 +207,8 @@ jobs:
           rustc -O hello.rs -o hello_rust$EXE && ./hello_rust$EXE
 
           printf 'print("hello-swift")\n' > hello.swift
-          if [ "$RUNNER_OS" = "Windows" ]; then
-            echo "skip swift hello-world on windows (not wired)"
-          else
-            swiftc hello.swift -o hello_swift$EXE && ./hello_swift$EXE
-          fi
+          swiftc hello.swift -o hello_swift$EXE
+          ./hello_swift$EXE
 
           printf 'fun main() { println("hello-kotlin") }\n' > hello.kt
           kotlinc hello.kt -include-runtime -d hello.jar && java -jar hello.jar
@@ -222,12 +220,12 @@ jobs:
           php hello.php
 
           printf '#include <stdio.h>\nint main(void) { puts("hello-c"); return 0; }\n' > hello.c
-          if [ "$RUNNER_OS" = "Windows" ]; then
-            echo "skip C compile check on windows (no gcc-14 wired); cc presence: $(command -v cc || echo none)"
-          else
-            cc -O2 hello.c -o hello_c && ./hello_c
-          fi
-
+          if [ "$RUNNER_OS" = Windows ]; then CC=gcc-14; CXX=g++-14; else CC=cc; CXX=c++; fi
+          "$CC" hello.c -o hello_c$EXE
+          ./hello_c$EXE
+          printf 'int main(){return 0;}\n' > hello.cpp
+          "$CXX" hello.cpp -o hello_cpp$EXE
+          ./hello_cpp$EXE
           printf 'using System; class Hello { static void Main() { Console.WriteLine("hello-dotnet"); } }\n' > hello.csx
           dotnet --version
           dotnet --list-sdks
@@ -245,7 +243,7 @@ jobs:
           go version
           rustc --version
           cargo --version
-          if [ "$RUNNER_OS" != "Windows" ]; then swift --version; else echo "swift not wired on windows"; fi
+          swift --version
           kotlinc -version
           ruby --version
           php --version | head -1

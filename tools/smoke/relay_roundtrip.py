@@ -9,6 +9,8 @@ committed log file under control/roundtrip/results/.
 Exit code 0 = PASS, 1 = FAIL. Never prints values stored in secrets or
 variables — only set/unset-style booleans, statuses and hashes.
 """
+from runtime_cells import runtime_cells
+from pathlib import Path
 import hashlib
 import json
 import os
@@ -55,12 +57,7 @@ def req(method, path, body=None):
         hint = ""
         if e.code == 404 and urllib.parse.urlparse(base).path in ("", "/"):
             hint = " — RELAY_URL is missing the mount prefix (expected something like https://<space>.hf.space/dataset_verification)"
-        detail = ""
-        try:
-            detail = " body=" + e.read().decode(errors="replace")[:300]
-        except Exception:
-            pass
-        log(f"HTTP {e.code} on {method} {path}{hint}{detail}")
+        log(f"HTTP {e.code} on {method} {path}{hint}")
         raise SystemExit(1)
     except urllib.error.URLError:
         log(f"NETWORK error on {method} {path}")
@@ -138,9 +135,26 @@ job = {
     "entry_point": "python main.py",
     "timeout": 300,
 }
-batch_id = f"batch_smoke_{ts}"
-code, payload = req("POST", "/desktop/batch", {"batch_id": batch_id, "jobs": [job]})
-log(f"submit: {code} {payload.decode()[:300]}")
+prefix = job["job_id"]
+job.update(env_group=prefix, group_order=2, steps=[dict(name="test", order=2, entry_point="python main.py",
+               dependencies=["idna==3.10"], observe_network=True),
+               dict(name="prepare", order=1, entry_point="python prepare.py")])
+job["files"]["prepare.py"] = "from pathlib import Path\nPath('prepared').touch()"
+job["files"]["main.py"] = "import idna, pathlib, urllib.request\nassert pathlib.Path('prepared').exists()\nport=pathlib.Path('port').read_text()\nassert urllib.request.urlopen('http://127.0.0.1:'+port+'/fixture.txt', timeout=5).read()==b'fixture'\n" + job["files"]["main.py"]
+service = dict(platform=WORKER_PLATFORM,runtime="python-3.12",job_id=prefix+"_app",env_group=prefix,group_order=1,
+               files={"fixture.txt":"fixture", "serve.py":"from http.server import SimpleHTTPRequestHandler\nfrom socketserver import TCPServer\nfrom pathlib import Path\ns=TCPServer(('127.0.0.1',0),SimpleHTTPRequestHandler)\nPath('port').write_text(str(s.server_address[1]))\ns.serve_forever()"},
+               steps=[dict(name="serve",entry_point="python serve.py",service_ready_file="port",timeout=90)])
+canaries = [] if os.environ.get("SMOKE_SCOPE") == "service-only" else runtime_cells(WORKER_PLATFORM,prefix)
+if canaries:
+    service['files']['index.html'] = '<!doctype html><title>Fixture</title><h1>Ready</h1>'
+    job['files']['screenshot.py'] = Path(__file__).with_name('screenshot_fixture.py').read_text()
+    job['steps'].append(dict(name='screenshot', order=3, entry_point='python screenshot.py', timeout=120))
+    advertised = set((worker.get('environment') or {}).get('runtimes') or [])
+    if advertised != {c['runtime'] for c in canaries}:
+        raise SystemExit('runtime probe inventory differs from registered worker tags')
+batch_id = f"batch_{prefix}"
+code, payload = req("POST", "/desktop/batch", {"batch_id": batch_id, "jobs": [job, service, *canaries]})
+log(f"submit: {code}")
 if code != 200:
     log(f"FAIL — unexpected submit status {code}")
     sys.exit(1)
@@ -152,28 +166,47 @@ while time.time() < deadline:
     _code, payload = req("GET", f"/desktop/batch/{batch_id}")
     d = json.loads(payload)
     if d["status"] == "complete":
-        cell = d["results"][0]
+        rows = d["results"]
+        for row in rows:
+            result = row.get('result') or {}
+            if result.get('category') != 'success':
+                failed = [s for s in result.get('steps', []) if s.get('exit_code')]
+                diagnostics = [signature for signature in ('LNK1104','LNK1181','link.exe','no such module',
+                               'unable to load standard library','could not find','not found','not recognized',
+                               'unable to execute','rustup could not choose','ModuleNotFoundError','PermissionError','LNK4044','LNK2019','LNK1120','fatal error','cannot open','ENOENT','npm error','Cannot find module','not a valid Win32','kernel32.lib','libcmt.lib','MSVCRT.lib','link: extra operand','unexpected argument','unable to execute command','input line is too long',"'node' is not recognized", "'cmd' is not recognized", "'npm' is not recognized", "'node.exe' is not recognized",'esbuild/install.js','node install.js','postinstall','Could not find or load main class')
+                               if any(signature.lower() in st.get('stderr','').lower() for st in failed)]
+                # Only fixed canary identifiers and failure classes, never process output.
+                print(f"::error::probe={row['job_id']} reason={result.get('failure_reason')} "
+                      f"failed={[(s['name'], s['category'], s['exit_code']) for s in failed]} classes={diagnostics}", flush=True)
+            log(f"runtime={row['runtime']} category={(row.get('result') or {}).get('category')}")
+        cell = next(row for row in rows if row['cell'].startswith('group/'))
         r0 = cell.get("result") or {}
         steps = r0.get("steps") or []
         log(f"cell: {cell['job_id']}")
         log(f"category: {r0.get('category')}")
-        for i, s in enumerate(steps):
-            log(f"step[{i}] exit={s.get('exit_code')} timed_out={s.get('timed_out')} "
-                f"stdout-tail={(s.get('stdout') or '')[-200:]!r} stderr-tail={(s.get('stderr') or '')[-200:]!r}")
         arts = r0.get("artifacts") or []
         log(f"artifact count: {len(arts)}")
+        screenshot_ok = not canaries
         artifact_ok = False
         for a in arts:
             acode, adata = req("GET", f"/desktop/artifact/{a['artifact_id']}")
-            text = adata.decode(errors="replace")
+
             digest = hashlib.sha256(adata).hexdigest()
             sha_ok = (digest == a.get("sha256"))
             log(f"artifact {a.get('path')}: http={acode} bytes={len(adata)} "
                 f"sha256={digest} relay-sha256-match={sha_ok}")
-            log(f"artifact content: {text.strip()!r}")
-            if a.get("path") == "outputs/arch.txt" and text.startswith(marker) and sha_ok:
+            if a.get("path") == "outputs/arch.txt" and adata.startswith(marker.encode()) and sha_ok:
                 artifact_ok = True
-        ok = r0.get("category") == "success" and artifact_ok
+            if a.get("path") == "outputs/page.png" and adata.startswith(b"\x89PNG\r\n\x1a\n") and sha_ok:
+                screenshot_ok = True
+        ok = (artifact_ok and screenshot_ok and [s.get("example") for s in steps] == [service["job_id"],prefix,prefix] + ([prefix] if canaries else [])
+              and len(rows) == 1 + len(canaries) and all((r.get("result") or {}).get("category") == "success" for r in rows))
+        if ok and canaries:
+            counts = steps[2].get("connect_syscalls", {})
+            if WORKER_PLATFORM == "linux":
+                ok = (counts.get("execute") or 0) > 0 and isinstance(counts.get("install"), int)
+            else:
+                ok = counts == {"install": None, "execute": None}
         req("GET", f"/desktop/batch/{batch_id}?consume=true")
         log("batch consumed")
         if not ok:

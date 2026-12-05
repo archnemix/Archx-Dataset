@@ -1,0 +1,56 @@
+name: Windows native compilers
+description: Install Swift, GCC 14, NASM and FFmpeg
+runs:
+  using: composite
+  steps:
+    - shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $stage = 'Swift download'
+        trap { Write-Host "::error::Windows toolchain setup failed at $stage"; exit 1 }
+        $swift = Join-Path $env:RUNNER_TEMP 'swift-6.2.1.exe'
+        Invoke-WebRequest 'https://download.swift.org/swift-6.2.1-release/windows10/swift-6.2.1-RELEASE/swift-6.2.1-RELEASE-windows10.exe' -OutFile $swift
+        if ((Get-FileHash $swift).Hash -ne 'FD1209AC3E008152924E0409E5590F2FE41644132E532D4526B8641339E88000') { throw 'Swift digest mismatch' }
+        $stage = 'Swift install'
+        $installer = Start-Process $swift -ArgumentList '-quiet','-norestart' -Wait -PassThru
+        if ($installer.ExitCode -notin 0,3010) { throw 'Swift install failed' }
+        foreach ($scope in 'Machine','User') {
+          foreach ($p in ([Environment]::GetEnvironmentVariable('Path',$scope) -split ';')) {
+            if ($p -match 'Swift' -and (Test-Path $p)) { $p >> $env:GITHUB_PATH }
+          }
+          foreach ($k in 'SDKROOT','DEVELOPER_DIR') {
+            $v = [Environment]::GetEnvironmentVariable($k,$scope)
+            if ($v) { "$k=$v" >> $env:GITHUB_ENV }
+          }
+        }
+        $stage = 'NASM/FFmpeg install'
+        choco install nasm ffmpeg -y --no-progress
+        if ($LASTEXITCODE) { throw 'NASM/FFmpeg install failed' }
+        'C:\Program Files\NASM' >> $env:GITHUB_PATH
+        $stage = 'GCC download'
+        $archive = 'winlibs-x86_64-posix-seh-gcc-14.2.0-mingw-w64ucrt-12.0.0-r3.zip'
+        $url = "https://github.com/brechtsanders/winlibs_mingw/releases/download/14.2.0posix-12.0.0-ucrt-r3/$archive"
+        $dest = Join-Path $env:RUNNER_TEMP $archive
+        Invoke-WebRequest $url -OutFile $dest
+        $stage = 'GCC digest'
+        Invoke-WebRequest "$url.sha256" -OutFile "$dest.sha256"
+        $checksum = [regex]::Match((Get-Content "$dest.sha256" -Raw),'(?i)[a-f0-9]{64}').Value
+        if ((Get-FileHash $dest).Hash -ne $checksum) { throw 'GCC archive digest mismatch' }
+        $stage = 'GCC extraction'
+        $root = Join-Path $env:RUNNER_TEMP gcc14
+        New-Item -ItemType Directory -Force $root | Out-Null
+        & "$env:SystemRoot\System32\tar.exe" -xf $dest -C $root
+        if ($LASTEXITCODE) { throw 'GCC extraction failed' }
+        $stage = 'GCC versioned executable names'
+        $bin = "$env:RUNNER_TEMP\gcc14\mingw64\bin"
+        Copy-Item "$bin\gcc.exe" "$bin\gcc-14.exe"
+        Copy-Item "$bin\g++.exe" "$bin\g++-14.exe"
+        $bin >> $env:GITHUB_PATH
+    - shell: pwsh
+      run: |
+        swiftc --version
+        if ($LASTEXITCODE) { exit 1 }
+        gcc-14 -dumpfullversion
+        g++-14 -dumpfullversion
+        nasm -v
+        ffmpeg -version

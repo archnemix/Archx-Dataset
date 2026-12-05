@@ -95,7 +95,7 @@ essentials), disposable venvs, per-cell workdirs.
   3 OS × 3 CPython minors × 2 stdin cases = 18 cells, still one batch.
 - **Versions are first-class**: `python-3.10 … python-3.14`, `node-22`,
   `java-21`, `dotnet-6/8`, `rust-stable`, `go-1.23`, `swift-6`, `kotlin-2`,
-  `ruby-3.3`, `php-8.3`, `gcc-14` (Linux + macOS), `nasm`, `ffmpeg`, pinned at runner
+  `ruby-3.3`, `php-8.3`, `gcc-14`, `nasm`, `ffmpeg`, pinned at runner
   level and advertised in `RUNTIME_TAGS`; cells the fleet cannot satisfy stay
   `queued` (never fake-passed) until a matching runner exists. Not wired yet
   (Haskell, Elixir, Lua, R, Julia, SQL): deliberately absent from `RUNTIME_TAGS`,
@@ -182,11 +182,7 @@ never inspects content beyond path validation.
     **kotlin-2.1.10** (JetBrains zip), **ruby-3.3** (setup-ruby), **php-8.3** (setup-php)
   - macos: same set (Swift via system Xcode, Go/Kotlin/GCC via brew, gcc@14 →
     `gcc-14`, .NET via setup-dotnet)
-  - windows: Python venvs, node-22, java-21, dotnet-6/8, rust-stable, go-1.23,
-    kotlin-2.1.10 (JetBrains zip), ruby-3.3, php-8.3, **nasm + MinGW GCC** (choco;
-    `runtime: nasm` win64 cells: assemble + `gcc -nostdlib -lkernel32` link),
-    **no swift-6 and no gcc-14** (no trustworthy toolchain source — route
-    swift/C/C++ cells to linux/macOS)
+  - windows: same advertised set, including Swift 6, WinLibs GCC/G++ 14, NASM and FFmpeg.
   - Native-execution proof per OS: `.github/workflows/toolchain_matrix.yml`
     (hello-world in every wired language; NOT the relay path).
 - **macOS**: 10× minute multiplier — cells should be OS-specific; linux is the

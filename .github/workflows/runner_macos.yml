@@ -12,6 +12,9 @@ name: runner-macos
 # any 10-minute macOS setup). Re-add `schedule: - cron: "20 */5 * * *"` only when the
 # pipeline routinely produces macOS cells.
 on:
+  workflow_call:
+    inputs:
+      isolated_e2e: {type: boolean, default: false}
   workflow_dispatch:
   push:
     paths: ["control/roundtrip/trigger.txt"]
@@ -31,6 +34,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Preflight — relay route reachable (fails fast before macOS setup)
+        if: ${{ !inputs.isolated_e2e }}
         shell: bash {0}
         env:
           RELAY_URL: ${{ vars.RELAY_URL || secrets.RELAY_URL }}
@@ -42,6 +46,7 @@ jobs:
           exit $rc
 
       - name: Install cloudflared (pinned 2026.11.2, arm64)
+        if: ${{ !inputs.isolated_e2e }}
         run: |
           curl -fsSL -o /tmp/cloudflared-darwin-arm64.tgz https://github.com/cloudflare/cloudflared/releases/download/2026.11.2/cloudflared-darwin-arm64.tgz
           echo "f6d58eeec91ad1ec5fd1f7e4a587303772929b2625be5d24068033851c36ff55  /tmp/cloudflared-darwin-arm64.tgz" | shasum -a 256 -c -
@@ -72,9 +77,11 @@ jobs:
             6.0.x
             8.0.x
 
-      - name: Install Go (brew), Kotlin (brew), GCC 14 (brew); Swift ships with Xcode
+      - uses: actions/setup-go@v5
+        with: {go-version: "1.23"}
+      - name: Install Kotlin (brew), GCC 14 (brew); Swift ships with Xcode
         run: |
-          brew install go kotlin gcc@14
+          brew install kotlin gcc@14
           echo "$(brew --prefix gcc@14)/bin" >> "$GITHUB_PATH"
           go version
           kotlinc -version
@@ -87,18 +94,23 @@ jobs:
         with:
           php-version: "8.3"
           coverage: none
-          tools: none
+          tools: composer:v2
 
       - name: Build base venvs
         run: |
           sudo mkdir -p /opt/venvs
-          for V in 3.10 3.11 3.12 3.13 3.14; do
-            sudo "python${V}" -m venv --copies "/opt/venvs/venv-${V}" || true
-            sudo "/opt/venvs/venv-${V}/bin/pip" install -q --upgrade pip 2>/dev/null || true
-          done
-          sudo chmod -R a+rwX /opt/venvs
+          sudo chown "$USER" /opt/venvs
+          python tools/runner/build_venvs.py /opt/venvs
+
+      - name: Test this runner against an isolated branch relay
+        if: inputs.isolated_e2e
+        timeout-minutes: 18
+        run: |
+          python -m pip install -q -r space/requirements.txt
+          python tools/selftest/service_roundtrip.py --all-runtimes
 
       - name: Run worker (hybrid — 3 tunnels, push primary + gentle pull backstop)
+        if: ${{ !inputs.isolated_e2e }}
         shell: bash {0}
         env:
           RELAY_URL: ${{ vars.RELAY_URL || secrets.RELAY_URL }}
@@ -123,7 +135,7 @@ jobs:
           exit $rc
 
       - name: Publish log to branch
-        if: always()
+        if: always() && !inputs.isolated_e2e
         run: |
           set -e
           BRANCH="${GITHUB_REF_NAME}"

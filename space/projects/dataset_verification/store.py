@@ -558,7 +558,7 @@ class Store:
             expanded.append({
                 "job_id": cell_id, "base_job_id": base_id, "batch_id": batch_id, "cell": cell,
                 "platform": platform, "runtime": runtime, "files": files,
-                "steps": [s.model_dump() for s in job.steps] if job.steps else None,
+                "steps": [s.model_dump() for s in sorted(job.steps, key=lambda s: s.order)] if job.steps else None,
                 "entry_point": job.entry_point,
                 "dependencies": job.dependencies, "network_required": job.network_required,
                 "stdin": case, "stdin_case": case_idx, "timeout": job.timeout,
@@ -621,7 +621,7 @@ class Store:
                 if dep not in seen:
                     seen.add(dep)
                     deps.append(dep)
-            for s in member_steps:
+            for s in sorted(member_steps, key=lambda s: s.order):
                 d = s.model_dump()
                 d["example"] = base
                 if d.get("stdin") is None and j.stdin is not None:

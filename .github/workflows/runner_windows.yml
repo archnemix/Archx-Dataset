@@ -9,6 +9,9 @@ on:
   schedule:
     - cron: "10 */11 * * *"
     - cron: "40 5,16 * * *"
+  workflow_call:
+    inputs:
+      isolated_e2e: {type: boolean, default: false}
   workflow_dispatch:
 
 permissions:
@@ -47,6 +50,10 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: "1.23"
+      - uses: ilammy/msvc-dev-cmd@v1
+        with: {arch: x64}
+      - uses: ./.github/actions/windows-toolchains
+
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: "3.3"
@@ -54,7 +61,7 @@ jobs:
         with:
           php-version: "8.3"
           coverage: none
-          tools: none
+          tools: composer:v2
 
       - name: Install Kotlin (2.1.10, JetBrains)
         shell: pwsh
@@ -65,14 +72,8 @@ jobs:
           echo "C:\kotlinc\bin" >> $env:GITHUB_PATH
           & C:\kotlinc\bin\kotlinc -version
 
-      - name: Install NASM + MinGW GCC (assembly lane)
-        shell: pwsh
-        run: |
-          choco install nasm mingw -y --no-progress
-          nasm -v
-          gcc --version | Select-Object -First 1
-
       - name: Install cloudflared (pinned 2026.11.2)
+        if: ${{ !inputs.isolated_e2e }}
         shell: pwsh
         run: |
           $url = "https://github.com/cloudflare/cloudflared/releases/download/2026.11.2/cloudflared-windows-amd64.exe"
@@ -84,14 +85,17 @@ jobs:
           echo "CLOUDFLARED_BIN=$dest" >> $env:GITHUB_ENV
 
       - name: Build base venvs
+        run: python tools/runner/build_venvs.py C:\venvs
+
+      - name: Test this runner against an isolated branch relay
+        if: inputs.isolated_e2e
+        timeout-minutes: 18
         run: |
-          New-Item -ItemType Directory -Force -Path C:\venvs | Out-Null
-          foreach ($V in @('3.10','3.11','3.12','3.13','3.14')) {
-            "python$($V.Replace('.',''))" 2>$null
-            try { & py "-$($V)" -m venv --copies "C:\venvs\venv-$V" } catch { & python -m venv --copies "C:\venvs\venv-$V" }
-          }
+          python -m pip install -q -r space/requirements.txt
+          python tools/selftest/service_roundtrip.py --all-runtimes
 
       - name: Run worker (hybrid — 3 tunnels, push primary + gentle pull backstop)
+        if: ${{ !inputs.isolated_e2e }}
         env:
           RELAY_URL: ${{ vars.RELAY_URL || secrets.RELAY_URL }}
           RUNNER_API_KEY: ${{ secrets.RUNNER_API_KEY }}
@@ -102,7 +106,7 @@ jobs:
           RUNNER_TUNNELS: "3"
           RUNNER_POLL_SECONDS: "60"
 
-          RUNTIME_TAGS: python-3.10,python-3.11,python-3.12,python-3.13,python-3.14,node-22,java-21,dotnet-6,dotnet-8,rust-stable,go-1.23,kotlin-2,ruby-3.3,php-8.3,nasm
+          RUNTIME_TAGS: python-3.10,python-3.11,python-3.12,python-3.13,python-3.14,node-22,java-21,dotnet-6,dotnet-8,rust-stable,go-1.23,kotlin-2,ruby-3.3,php-8.3,nasm,swift-6,gcc-14,ffmpeg
           MAX_CONCURRENT_JOBS: "15"
           RUNNER_LIFETIME_SECONDS: "21000"
           RUNNER_IDLE_TIMEOUT_SECONDS: "600"
@@ -114,7 +118,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Publish log to branch
-        if: always()
+        if: always() && !inputs.isolated_e2e
         shell: bash {0}
         run: |
           set -e

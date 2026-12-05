@@ -20,7 +20,7 @@ runtime_tags:
             swift-6, kotlin-2, ruby-3.3, php-8.3]
   windows: [python-3.10, python-3.11, python-3.12, python-3.13, python-3.14, node-22,
             java-21, go-1.23, rust-stable, dotnet-6, dotnet-8,
-            kotlin-2, ruby-3.3, php-8.3]   # no swift-6 / gcc-14 on windows
+            kotlin-2, ruby-3.3, php-8.3, nasm, swift-6, gcc-14, ffmpeg]
   macos:   [python-3.10, python-3.11, python-3.12, python-3.13, python-3.14, node-22,
             java-21, go-1.23, rust-stable, gcc-14, dotnet-6, dotnet-8, nasm, ffmpeg,
             swift-6, kotlin-2, ruby-3.3, php-8.3]
@@ -32,4 +32,3 @@ runtime_tags:
 # cells (separate jobs or matrix cells). Dependencies (pip/npm/go get/cargo add; build file
 # for java/dotnet/swift/kotlin) are installed per cell, inside its own environment.
 # Not wired yet: haskell/ghc-9, elixir-1.17, lua-5.4, r-4.4, julia-1.10, sqlite-3.
-# swift-6 + gcc-14: linux + macos only (windows has neither).
