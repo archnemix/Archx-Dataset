@@ -138,14 +138,16 @@ job = {
 prefix = job["job_id"]
 job.update(env_group=prefix, group_order=2, steps=[dict(name="test", order=2, entry_point="python main.py",
                dependencies=["idna==3.10"], observe_network=True),
-               dict(name="prepare", order=1, entry_point="python prepare.py")])
+               dict(name="prepare", observe_network=True, order=1, entry_point="python prepare.py")])
 job["files"]["prepare.py"] = "from pathlib import Path\nPath('prepared').touch()"
 job["files"]["main.py"] = "import idna, pathlib, urllib.request\nassert pathlib.Path('prepared').exists()\nport=pathlib.Path('port').read_text()\nassert urllib.request.urlopen('http://127.0.0.1:'+port+'/fixture.txt', timeout=5).read()==b'fixture'\n" + job["files"]["main.py"]
 service = dict(platform=WORKER_PLATFORM,runtime="python-3.12",job_id=prefix+"_app",env_group=prefix,group_order=1,
                files={"fixture.txt":"fixture", "serve.py":"from http.server import SimpleHTTPRequestHandler\nfrom socketserver import TCPServer\nfrom pathlib import Path\ns=TCPServer(('127.0.0.1',0),SimpleHTTPRequestHandler)\nPath('port').write_text(str(s.server_address[1]))\ns.serve_forever()"},
-               steps=[dict(name="serve",entry_point="python serve.py",service_ready_file="port",timeout=90)])
+               steps=[dict(name="serve",entry_point="python serve.py",service_ready_file="port",observe_network=True,timeout=90)])
 canaries = [] if os.environ.get("SMOKE_SCOPE") == "service-only" else runtime_cells(WORKER_PLATFORM,prefix)
 if canaries:
+    job_probe = next(c for c in canaries if c['runtime'] == 'python-3.12')
+    job_probe.update(observe_network=True, dependencies=['idna==3.10'])
     service['files']['index.html'] = '<!doctype html><title>Fixture</title><h1>Ready</h1>'
     job['files']['screenshot.py'] = Path(__file__).with_name('screenshot_fixture.py').read_text()
     job['steps'].append(dict(name='screenshot', order=3, entry_point='python screenshot.py', timeout=120))
@@ -201,7 +203,20 @@ while time.time() < deadline:
                 screenshot_ok = True
         ok = (artifact_ok and screenshot_ok and [s.get("example") for s in steps] == [service["job_id"],prefix,prefix] + ([prefix] if canaries else [])
               and len(rows) == 1 + len(canaries) and all((r.get("result") or {}).get("category") == "success" for r in rows))
+        if ok:
+            active = {r['phase']: r for r in steps[2].get('network_report', [])}
+            quiet = steps[1].get('network_report', [])
+            service_records = steps[0].get('network_report', [])
+            ok = (set(active) == {'install','execute'} and
+                  all(r['status']=='observed' and r['http_send'] for r in active.values()) and
+                  len(quiet)==1 and quiet[0]['status']=='not_observed' and quiet[0]['hook_loaded'] and
+                  len(service_records)==1 and service_records[0]['phase']=='service' and service_records[0]['elapsed_ms']>0)
+            if not ok: print('::error::phase attribution canary failed',flush=True)
         if ok and canaries:
+            probe = next(r['result'] for r in rows if r['job_id'].split('#')[0] == job_probe['job_id'])
+            installs = probe.get('install_network_report', [])
+            assert any(r['phase']=='job_install' and r['status']=='observed' for r in installs)
+            assert probe['steps'][0]['network_report'][0]['status']=='not_observed'
             counts = steps[2].get("connect_syscalls", {})
             if WORKER_PLATFORM == "linux":
                 ok = (counts.get("execute") or 0) > 0 and isinstance(counts.get("install"), int)

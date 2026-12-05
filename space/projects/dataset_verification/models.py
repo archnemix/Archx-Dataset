@@ -42,6 +42,7 @@ class JobSubmission(BaseModel):
     entry_point: Optional[str] = None                      # single-step compat
     steps: Optional[List[JobStep]] = None                  # preferred: shared env, sequential
     dependencies: List[str] = Field(default_factory=list)
+    observe_network: bool = False
     network_required: bool = False
     stdin: Optional[str] = None
     matrix: Optional[JobMatrix] = None
@@ -74,6 +75,7 @@ class ResultObject(BaseModel):
     timed_out: bool
     category: Literal["success", "timeout", "dependency_install_failed",
                       "infra_failure", "checker_error", "not_applicable"]
+    install_network_report: List[Dict] = Field(default_factory=list)
     steps: List[Dict] = Field(default_factory=list)   # per-step {name,stdout,stderr,exit_code,timed_out}
     filesystem_state: Optional[Dict[str, str]] = None # relpath -> "sha256:.." | "b64:.."
     artifacts: List[Dict] = Field(default_factory=list)  # artifact refs declared by runner

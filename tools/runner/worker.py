@@ -332,16 +332,19 @@ def run_step(step, workdir, venv, runtime, job, services):
     # Aggregate syscalls from this command and its children only. Never record
     # socket addresses or payloads, or inspect another concurrent cell.
     observations = {}
+    reports = []
+    enabled = job.get("observe_network") or step.get("observe_network")
     def phase(name):
         def run(argv, **kwargs):
-            if not step.get("observe_network"):
+            if not enabled:
                 return subprocess.run(argv, **kwargs)
+            from network_observation import observed_run
             observations.setdefault(name, None)
             if RUNNER_OS != "linux" or not shutil.which("strace"):
-                return subprocess.run(argv, **kwargs)
+                return observed_run(reports, name, argv, **kwargs)
             with tempfile.TemporaryFile(mode="w+b") as summary:
                 try:
-                    return subprocess.run(["strace", "-f", "-c", "-e", "trace=connect",
+                    return observed_run(reports, name, ["strace", "-f", "-c", "-e", "trace=connect",
                                            "-o", f"/proc/self/fd/{summary.fileno()}", "--", *argv],
                                           pass_fds=(summary.fileno(),), **kwargs)
                 finally:
@@ -352,13 +355,14 @@ def run_step(step, workdir, venv, runtime, job, services):
                         if fields and fields[-1] == "total":
                             observations[name] = (observations[name] or 0) + int(fields[3])
         return run
-    out = _run_step(step, workdir, venv, runtime, job, phase, services)
-    if step.get("observe_network"):
+    out = _run_step(step, workdir, venv, runtime, job, phase, services, reports)
+    if enabled:
+        out["network_report"] = reports
         out["connect_syscalls"] = observations
     return out
 
 
-def _run_step(step, workdir, venv, runtime, job, phase, services):
+def _run_step(step, workdir, venv, runtime, job, phase, services, service_reports):
     argv = shlex.split(step["entry_point"], posix=(RUNNER_OS != "windows"))
     if venv and argv and os.path.basename(argv[0]) in ("python", "python3"):
         argv[0] = str(venv_python(venv))
@@ -393,10 +397,20 @@ def _run_step(step, workdir, venv, runtime, job, phase, services):
             ready = (workdir / step["service_ready_file"]).resolve()
             if not ready.is_relative_to(workdir) or ready.exists():
                 raise ValueError("service readiness marker must be new and cell-local")
-            proc = subprocess.Popen(argv, cwd=workdir, env=child_env(workdir), stdin=subprocess.DEVNULL,
+            service_env = child_env(workdir)
+            obs = None
+            if job.get("observe_network") or step.get("observe_network"):
+                from network_observation import Observation
+                obs = Observation("service")
+                service_env = obs.environment(service_env)
+                services.callback(obs.close)
+                service_reports.append(obs.report)
+            proc = subprocess.Popen(argv, cwd=workdir, env=service_env, stdin=subprocess.DEVNULL,
                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                     start_new_session=os.name != "nt")
-            services.append(proc)
+            services.processes.append(proc)
+            if obs:
+                obs.watch(proc)
             deadline = time.monotonic() + float(step.get("timeout", 60))
             while proc.poll() is None and not ready.is_file():
                 if time.monotonic() >= deadline:
@@ -427,7 +441,10 @@ def _run_step(step, workdir, venv, runtime, job, phase, services):
 
 def execute_cell(job):
     runtime = job.get("runtime", "python-3.12")
-    services = []
+    from contextlib import ExitStack
+    services = ExitStack()
+    services.processes = []
+    install_reports = []
     workdir = Path(tempfile.mkdtemp(prefix="archxcell_")).resolve()
     try:
         for rel, content in (job.get("files") or {}).items():
@@ -441,7 +458,12 @@ def execute_cell(job):
 
         venv = make_venv(workdir, runtime) if runtime.startswith("python-") else None
         if job.get("dependencies"):
-            ok, note = install_deps(job["dependencies"], runtime, workdir, venv)
+            install_run = subprocess.run
+            if job.get("observe_network"):
+                from functools import partial
+                from network_observation import observed_run
+                install_run = partial(observed_run, install_reports, "job_install")
+            ok, note = install_deps(job["dependencies"], runtime, workdir, venv, install_run)
             if not ok:
                 step_res = {"name": "install", "stdout": "", "stderr": note,
                             "exit_code": 1, "timed_out": False,
@@ -450,7 +472,7 @@ def execute_cell(job):
                 step_res = None
             if step_res is not None:
                 return {"job_id": job["job_id"], "exit_code": 1, "timed_out": False,
-                        "category": "dependency_install_failed", "steps": [step_res],
+                        "category": "dependency_install_failed", "steps": [step_res], "install_network_report": install_reports,
                         "filesystem_state": None, "artifacts": [],
                         "failure_reason": "job-level dependency install failed"}
 
@@ -474,7 +496,7 @@ def execute_cell(job):
         exit_code = next((r["exit_code"] for r in results if r["exit_code"]), 0 if results else 1)
         return {"job_id": job["job_id"], "exit_code": exit_code,
                 "timed_out": any(r.get("timed_out") for r in results),
-                "category": final, "steps": results,
+                "category": final, "steps": results, "install_network_report": install_reports,
                 "filesystem_state": fs, "artifacts": artifacts,
                 "failure_reason": None}
     except Exception as e:
@@ -482,7 +504,7 @@ def execute_cell(job):
                 "category": "infra_failure", "steps": [], "filesystem_state": None,
                 "artifacts": [], "failure_reason": e.__class__.__name__}
     finally:
-        for proc in reversed(services):
+        for proc in reversed(services.processes):
             try:
                 if os.name == "nt":
                     if proc.poll() is None:
@@ -495,6 +517,7 @@ def execute_cell(job):
                 if proc.poll() is None:
                     proc.kill()
                     proc.wait()
+        services.close()
         shutil.rmtree(workdir, ignore_errors=True)
 
 def handle_cell(job):

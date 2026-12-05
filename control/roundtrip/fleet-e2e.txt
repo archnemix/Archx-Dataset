@@ -5,3 +5,4 @@ Exercise Windows developer environment and macOS loopback startup under load.
 Check rendered screenshots and TSX/SCSS compilation with cell-local packages.
 Resolve native MSVC linker and launch the Windows npm CLI without shell quoting.
 Keep Windows package lifecycle and Kotlin compilation independent of oversized cmd environments.
+Network reports: all-platform install/execute/service attribution and 15-tree isolation.
