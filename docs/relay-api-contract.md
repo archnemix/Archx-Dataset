@@ -281,3 +281,17 @@ curl -X POST $RELAY/worker/register -H "Authorization: Bearer $RUNNER_API_KEY" \
      -d '{"worker_id":1,"url":"https://<rand>.trycloudflare.com","environment":{"platform":"linux","os_version":"ubuntu-latest","runtimes":["python-3.10","python-3.11","python-3.12","python-3.13","python-3.14"],"max_concurrent_jobs":4}}'
 # linux runner IDs live in 1-20; macOS 21-40; Windows 41-50 (permanent per ID)
 ```
+
+### Example: app, then a check in the same cell
+
+```json
+{"platform":"linux","runtime":"python-3.12","files":{"app.py":"...","check.py":"..."},"steps":[{"name":"app","order":1,"entry_point":"python app.py","service_ready_file":"port.txt"},{"name":"check","order":2,"entry_point":"python check.py","dependencies":["httpx==0.28.1"],"observe_network":true}]}
+```
+
+`app.py` publishes the chosen port; `check.py` reads it. To submit these as two
+examples instead, use the same `env_group` in the **same batch**, with `group_order`
+1 and 2 respectively. For direct package lists use pip, npm, Go modules, Cargo,
+RubyGems or Composer package specifications. Ruby gems install into the cell's
+`.gems`; Composer writes the project's `vendor/`. For Maven/Gradle, SwiftPM,
+NuGet and native libraries, supply the project's manifest and explicit restore/build
+commands. Package availability and platform-specific native dependencies still matter.

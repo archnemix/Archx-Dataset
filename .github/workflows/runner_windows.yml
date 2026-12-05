@@ -9,13 +9,16 @@ on:
   schedule:
     - cron: "10 */11 * * *"
     - cron: "40 5,16 * * *"
+  workflow_call:
+    inputs:
+      isolated_e2e: {type: boolean, default: false}
   workflow_dispatch:
 
 permissions:
   contents: write  # publishes the runner log to the branch (same pattern as runner-macos)
 
 concurrency:
-  group: runner-windows
+  group: runner-windows-${{ inputs.isolated_e2e && 'test' || 'live' }}
   cancel-in-progress: false
 
 jobs:
@@ -54,7 +57,7 @@ jobs:
         with:
           php-version: "8.3"
           coverage: none
-          tools: none
+          tools: composer:v2
 
       - name: Install Kotlin (2.1.10, JetBrains)
         shell: pwsh
@@ -68,6 +71,7 @@ jobs:
       - uses: ./.github/actions/windows-toolchains
 
       - name: Install cloudflared (pinned 2026.11.2)
+        if: ${{ !inputs.isolated_e2e }}
         shell: pwsh
         run: |
           $url = "https://github.com/cloudflare/cloudflared/releases/download/2026.11.2/cloudflared-windows-amd64.exe"
@@ -79,14 +83,17 @@ jobs:
           echo "CLOUDFLARED_BIN=$dest" >> $env:GITHUB_ENV
 
       - name: Build base venvs
+        run: python tools/runner/build_venvs.py C:\venvs
+
+      - name: Test this runner against an isolated branch relay
+        if: inputs.isolated_e2e
+        timeout-minutes: 18
         run: |
-          New-Item -ItemType Directory -Force -Path C:\venvs | Out-Null
-          foreach ($V in @('3.10','3.11','3.12','3.13','3.14')) {
-            "python$($V.Replace('.',''))" 2>$null
-            try { & py "-$($V)" -m venv --copies "C:\venvs\venv-$V" } catch { & python -m venv --copies "C:\venvs\venv-$V" }
-          }
+          python -m pip install -q -r space/requirements.txt
+          python tools/selftest/service_roundtrip.py --all-runtimes
 
       - name: Run worker (hybrid — 3 tunnels, push primary + gentle pull backstop)
+        if: ${{ !inputs.isolated_e2e }}
         env:
           RELAY_URL: ${{ vars.RELAY_URL || secrets.RELAY_URL }}
           RUNNER_API_KEY: ${{ secrets.RUNNER_API_KEY }}
@@ -109,7 +116,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Publish log to branch
-        if: always()
+        if: always() && !inputs.isolated_e2e
         shell: bash {0}
         run: |
           set -e

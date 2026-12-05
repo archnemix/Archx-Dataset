@@ -145,12 +145,15 @@ def relay(method, path, body=None, query="", raw=None, timeout=60):
 
 # ---------------- job execution (unchanged semantics) ----------------
 
-def child_env():
+def child_env(workdir=None):
     env = {"PATH": os.environ.get("PATH", ""), "HOME": os.environ.get("HOME", "")}
     if RUNNER_OS == "windows":
         for k in ("SYSTEMROOT", "COMSPEC", "USERPROFILE", "TEMP", "TMP", "PATHEXT", "SDKROOT", "DEVELOPER_DIR", "LOCALAPPDATA", "APPDATA", "ProgramFiles", "ProgramFiles(x86)"):
             if k in os.environ:
                 env[k] = os.environ[k]
+    if workdir is not None:
+        env.update(GEM_HOME=str(workdir / ".gems"), GEM_PATH=str(workdir / ".gems"),
+                   COMPOSER_HOME=str(workdir / ".composer"))
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     return env  # no RELAY_* by design
 
@@ -245,33 +248,40 @@ def install_deps(deps, runtime, workdir, venv, run=subprocess.run):
     """
     if not deps:
         return True, ""
+    if any(not dep.strip() or dep.startswith("-") for dep in deps):
+        return False, "expected dependency names, not installer flags"
     try:
+        if runtime.startswith(("ruby", "php")):
+            argv = (["gem", "install", "--no-document", *deps] if runtime.startswith("ruby")
+                    else ["composer", "require", "--no-interaction", *deps])
+            r = run(argv, cwd=workdir, env=child_env(workdir), capture_output=True, timeout=600)
+            return r.returncode == 0, truncate(r.stderr)
         if "python" in runtime:
             if venv is None:
                 return False, "venv unavailable"
             r = run([str(venv_python(venv)), "-m", "pip", "install", "-q", *deps], cwd=workdir,
-                               env=child_env(), capture_output=True, timeout=600)
+                               env=child_env(workdir), capture_output=True, timeout=600)
             return (r.returncode == 0), truncate(r.stderr)
         if runtime.startswith("node"):
             if not (workdir / "package.json").exists():
                 run(["npm", "init", "-y"], cwd=workdir,
-                               env=child_env(), capture_output=True, timeout=120)
+                               env=child_env(workdir), capture_output=True, timeout=120)
             r = run(["npm", "install", "--no-fund", "--no-audit", "--no-save", *deps],
-                               cwd=workdir, env=child_env(), capture_output=True, timeout=600)
+                               cwd=workdir, env=child_env(workdir), capture_output=True, timeout=600)
             return (r.returncode == 0), truncate(r.stderr)
         if runtime.startswith("go"):
             if not (workdir / "go.mod").exists():
                 run(["go", "mod", "init", "archxcell"], cwd=workdir,
-                               env=child_env(), capture_output=True, timeout=120)
+                               env=child_env(workdir), capture_output=True, timeout=120)
             r = run(["go", "get", *deps], cwd=workdir,
-                               env=child_env(), capture_output=True, timeout=600)
+                               env=child_env(workdir), capture_output=True, timeout=600)
             return (r.returncode == 0), truncate(r.stderr)
         if runtime.startswith("rust"):
             if not (workdir / "Cargo.toml").exists():
                 run(["cargo", "init", "--bin", "--name", "cell"], cwd=workdir,
-                               env=child_env(), capture_output=True, timeout=120)
+                               env=child_env(workdir), capture_output=True, timeout=120)
             r = run(["cargo", "add", *deps], cwd=workdir,
-                               env=child_env(), capture_output=True, timeout=600)
+                               env=child_env(workdir), capture_output=True, timeout=600)
             return (r.returncode == 0), truncate(r.stderr)
         return False, (f"declare dependencies for {runtime} resolve through the project's "
                       f"build file (pom.xml / build.gradle / *.csproj / Package.swift)")
@@ -333,7 +343,7 @@ def _run_step(step, workdir, venv, runtime, job, phase, services):
             ready = (workdir / step["service_ready_file"]).resolve()
             if not ready.is_relative_to(workdir) or ready.exists():
                 raise ValueError("service readiness marker must be new and cell-local")
-            proc = subprocess.Popen(argv, cwd=workdir, env=child_env(), stdin=subprocess.DEVNULL,
+            proc = subprocess.Popen(argv, cwd=workdir, env=child_env(workdir), stdin=subprocess.DEVNULL,
                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                     start_new_session=os.name != "nt")
             services.append(proc)
@@ -349,7 +359,7 @@ def _run_step(step, workdir, venv, runtime, job, phase, services):
                     **({"example": step["example"]} if step.get("example") else {})}
         r = phase("execute")(argv, cwd=workdir, capture_output=True,
                            timeout=float(step.get("timeout", job.get("timeout", 60))),
-                           env=child_env(),
+                           env=child_env(workdir),
                            input=((step.get("stdin", job.get("stdin"))) or "").encode() or None)
         out = {"name": step["name"], "stdout": truncate(r.stdout),
                "stderr": dep_note + truncate(r.stderr),

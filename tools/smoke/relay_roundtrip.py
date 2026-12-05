@@ -135,12 +135,19 @@ job = {
     "timeout": 300,
 }
 prefix = job["job_id"]
-job.update(env_group=prefix, group_order=2, dependencies=["idna==3.10"])
-job["files"]["main.py"] = "import idna, pathlib, urllib.request\nport=pathlib.Path('port').read_text()\nassert urllib.request.urlopen('http://127.0.0.1:'+port+'/fixture.txt', timeout=5).read()==b'fixture'\n" + job["files"]["main.py"]
+job.update(env_group=prefix, group_order=2, steps=[dict(name="test", order=2, entry_point="python main.py",
+               dependencies=["idna==3.10"], observe_network=True),
+               dict(name="prepare", order=1, entry_point="python prepare.py")])
+job["files"]["prepare.py"] = "from pathlib import Path\nPath('prepared').touch()"
+job["files"]["main.py"] = "import idna, pathlib, urllib.request\nassert pathlib.Path('prepared').exists()\nport=pathlib.Path('port').read_text()\nassert urllib.request.urlopen('http://127.0.0.1:'+port+'/fixture.txt', timeout=5).read()==b'fixture'\n" + job["files"]["main.py"]
 service = dict(platform=WORKER_PLATFORM,runtime="python-3.12",job_id=prefix+"_app",env_group=prefix,group_order=1,
                files={"fixture.txt":"fixture", "serve.py":"from http.server import HTTPServer, SimpleHTTPRequestHandler\nfrom pathlib import Path\ns=HTTPServer(('127.0.0.1',0),SimpleHTTPRequestHandler)\nPath('port').write_text(str(s.server_port))\ns.serve_forever()"},
                steps=[dict(name="serve",entry_point="python serve.py",service_ready_file="port",timeout=15)])
-canaries = runtime_cells(WORKER_PLATFORM,prefix)
+canaries = [] if os.environ.get("SMOKE_SCOPE") == "service-only" else runtime_cells(WORKER_PLATFORM,prefix)
+if canaries:
+    advertised = set((worker.get('environment') or {}).get('runtimes') or [])
+    if advertised != {c['runtime'] for c in canaries}:
+        raise SystemExit('runtime probe inventory differs from registered worker tags')
 batch_id = f"batch_{prefix}"
 code, payload = req("POST", "/desktop/batch", {"batch_id": batch_id, "jobs": [job, service, *canaries]})
 log(f"submit: {code}")
@@ -175,8 +182,14 @@ while time.time() < deadline:
                 f"sha256={digest} relay-sha256-match={sha_ok}")
             if a.get("path") == "outputs/arch.txt" and text.startswith(marker) and sha_ok:
                 artifact_ok = True
-        ok = (artifact_ok and [s.get("example") for s in steps] == [service["job_id"],prefix]
+        ok = (artifact_ok and [s.get("example") for s in steps] == [service["job_id"],prefix,prefix]
               and len(rows) == 1 + len(canaries) and all((r.get("result") or {}).get("category") == "success" for r in rows))
+        if ok and canaries:
+            counts = steps[-1].get("connect_syscalls", {})
+            if WORKER_PLATFORM == "linux":
+                ok = (counts.get("execute") or 0) > 0 and isinstance(counts.get("install"), int)
+            else:
+                ok = counts == {"install": None, "execute": None}
         req("GET", f"/desktop/batch/{batch_id}?consume=true")
         log("batch consumed")
         if not ok:

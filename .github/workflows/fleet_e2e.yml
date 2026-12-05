@@ -1,0 +1,17 @@
+name: Isolated fleet E2E
+on:
+  workflow_dispatch:
+  push:
+    paths: [control/roundtrip/fleet-e2e.txt]
+permissions:
+  contents: write  # called workflows also support publishing receipts; disabled in isolated mode
+jobs:
+  linux:
+    uses: ./.github/workflows/runner_linux.yml
+    with: {isolated_e2e: true}
+  windows:
+    uses: ./.github/workflows/runner_windows.yml
+    with: {isolated_e2e: true}
+  macos:
+    uses: ./.github/workflows/runner_macos.yml
+    with: {isolated_e2e: true}
