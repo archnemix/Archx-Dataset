@@ -52,13 +52,27 @@ new file (atomically) once ready. Later steps can run tests or a screenshot tool
 write deliverables under `outputs/`. Startup waits at most the step timeout; the
 runner cleans up the service at the end. A successful launch is not a passing app test.
 
-**Per-step network diagnostics.** `observe_network: true` on a foreground step adds
-`connect_syscalls` counts by `install` and `execute` phase on Linux via strace.
-Only descendants of that invocation are counted. No packet bodies, addresses or
-host-wide capture. An absent phase did not run under observation; null means no
-measurement, not offline. Windows/macOS have no equivalent backend. Counts are
-attempts (including local sockets), not bytes or proof of internet access. This is
-not an egress firewall. Job-level installs and service lifetimes are not traced.
+**Network evidence (all three OSes).** Opt in with `observe_network: true` on a job
+(including its job-level installs) or a step. In a shared group a job-wide opt-in
+covers the shared cell. `steps[].network_report` has one record per command invocation,
+with phase `install`, `execute`, or `service` (monitored through cleanup);
+`result.install_network_report` covers `job_install`. Each record includes schema
+version, elapsed milliseconds, successful process samples, inspection errors,
+and three independent flags: a peer socket was sampled, CPython attempted an
+INET connect/sendto, or CPython's HTTP client attempted a send. The private pilot
+ledger joins these reports to the sample/cell ID and platform; Git receipts remain
+counts and hashes. No endpoints, request data, packet contents, or command lines.
+
+The portable backend samples [psutil process trees and INET sockets](https://github.com/giampaolo/psutil/blob/master/docs/api.rst)
+and supplements them with [CPython audit events](https://docs.python.org/3/library/audit_events.html)
+via a temporary, per-invocation `sitecustomize`. `observed` is positive evidence,
+**not** proof of a successful HTTP exchange: sockets can be loopback or inbound.
+`not_observed` is not proof of offline execution; native short-lived sockets,
+unconnected UDP, detached children and Python ignoring site initialization can be
+missed. `unavailable` means neither backend collected evidence. These are diagnostics
+for cooperative jobs, not tamper-proof security labels. Linux additionally retains
+the existing `connect_syscalls` summary for foreground steps. Never sum socket
+samples as request counts; no global packet capture or egress enforcement is used.
 
 **Env groups (cross-example compatibility)** — jobs carrying the SAME
 `env_group` string are bundled by the relay at submit time into ONE cell

@@ -560,7 +560,7 @@ class Store:
                 "platform": platform, "runtime": runtime, "files": files,
                 "steps": [s.model_dump() for s in sorted(job.steps, key=lambda s: s.order)] if job.steps else None,
                 "entry_point": job.entry_point,
-                "dependencies": job.dependencies, "network_required": job.network_required,
+                "observe_network": job.observe_network, "dependencies": job.dependencies, "network_required": job.network_required,
                 "stdin": case, "stdin_case": case_idx, "timeout": job.timeout,
                 "stop_on_failure": job.stop_on_failure,
                 "submitted_at": now(),
@@ -635,6 +635,7 @@ class Store:
             "cell": cell, "platform": platform, "runtime": runtime, "files": files,
             "steps": steps, "entry_point": None,
             "dependencies": deps,
+            "observe_network": any(j.observe_network for j in ordered),
             "network_required": any(j.network_required for j in ordered),
             "stdin": None, "stdin_case": None, "timeout": total_timeout,
             # always run every step: early exit would starve later examples of their verdict

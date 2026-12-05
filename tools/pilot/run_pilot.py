@@ -106,10 +106,11 @@ def wait_for_workers(rc, timeout_s):
     return False
 
 
-def build_jobs(samples):
+def build_jobs(samples, batch_id):
     jobs = []
     for s in samples:
         jobs.append({
+            "job_id": f"{batch_id}-{s['sample_id']}", "observe_network": True,
             "platform": "linux",          # base platform; matrix overrides per cell
             "runtime": "python-3.12",
             "files": {"impl.py": s["solution"], "check.py": s["check"]},
@@ -156,7 +157,7 @@ def main():
         return 3
 
     batch_id = args.run_id if args.run_id.startswith("pilot-") else f"pilot-{args.run_id}"
-    jobs = build_jobs(samples)
+    jobs = build_jobs(samples, batch_id)
     log(f"submitting batch {batch_id} ({len(jobs)} jobs x 3 platforms)")
     try:
         out = rc.submit_batch(jobs, batch_id=batch_id)
@@ -172,6 +173,11 @@ def main():
         return 5
 
     results = res.get("results", [])
+    expected = {f"{j['job_id']}#{os_name}/{j['runtime']}" for j in jobs for os_name in PLATFORMS}
+    if {r.get('job_id') for r in results} != expected or len(results) != len(expected):
+        log("incomplete or duplicate cell set: not publishing")
+        return 6
+    sample_ids = {j['job_id']: s['sample_id'] for j,s in zip(jobs,samples)}
     ok, bad = 0, []
     per_cell = []
     for row in results:
@@ -180,8 +186,11 @@ def main():
         code = r0.get("exit_code")
         cat = r0.get("category")
         good = (row.get("status") == "complete" and code == 0 and cat == "success")
-        per_cell.append({"job_id": row.get("job_id"), "platform": plat,
-                         "exit_code": code, "category": cat})
+        reports = [step.get('network_report', []) for step in r0.get('steps', [])]
+        good = good and bool(reports) and all(any(p.get('phase') == 'execute' and p.get('status') in ('observed', 'not_observed') for p in report) for report in reports)
+        per_cell.append({"sample_id": sample_ids[row["job_id"].split("#")[0]], "job_id": row.get("job_id"), "platform": plat,
+                         "exit_code": code, "category": cat, "step_network_reports": reports,
+                         "install_network_report": r0.get("install_network_report", [])})
         ok += 1 if good else 0
         if not good:
             bad.append((row.get("job_id"), plat, code, cat))
