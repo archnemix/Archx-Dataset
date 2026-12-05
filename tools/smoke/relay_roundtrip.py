@@ -164,6 +164,12 @@ while time.time() < deadline:
     if d["status"] == "complete":
         rows = d["results"]
         for row in rows:
+            result = row.get('result') or {}
+            if result.get('category') != 'success':
+                failed = [s for s in result.get('steps', []) if s.get('exit_code')]
+                # Only fixed canary identifiers and failure classes, never process output.
+                print(f"::error::probe={row['job_id']} reason={result.get('failure_reason')} "
+                      f"failed={[(s['name'], s['exit_code']) for s in failed]}", flush=True)
             log(f"runtime={row['runtime']} category={(row.get('result') or {}).get('category')}")
         cell = next(row for row in rows if row['cell'].startswith('group/'))
         r0 = cell.get("result") or {}
