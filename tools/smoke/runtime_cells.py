@@ -16,6 +16,12 @@ def runtime_cells(os, prefix):
               cell('gcc-14', {'a.c':'int main(void){return __GNUC__ != 14;}'},f'gcc-14 a.c -o {exe}',exe),
               cell('gcc-14', {'a.cpp':'int main(){return __GNUC__ != 14;}'},f'g++-14 a.cpp -o {exe}',exe,suffix='_cpp'),
               cell('ffmpeg', {}, 'ffmpeg -v error -f lavfi -i color=size=16x16 -frames:v 1 frame.png')]
+    web = cell('node-22', {'app.tsx': 'const React = {createElement: () => 42}; const n: number = <b/>; if (n !== 42) throw Error();',
+                           'style.scss': '$c: red; body {color: $c;}',
+                           'build.cjs': "require('esbuild').buildSync({entryPoints:['app.tsx'],outfile:'app.js'}); require('./app.js'); if(!require('sass').compile('style.scss').css.includes('red')) process.exit(1)"},
+               'node build.cjs', suffix='_frontend')
+    web['steps'][0]['dependencies'] = ['esbuild@0.25.12','sass@1.93.3']
+    cells.append(web)
     for v in (6,8):
         cells.append(cell(f'dotnet-{v}', {'probe.csproj':f'<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net{v}.0</TargetFramework></PropertyGroup></Project>', 'Program.cs':'System.Console.WriteLine(42);'},'dotnet run --project probe.csproj'))
     fmt = {'linux':'elf64','macos':'macho64','windows':'win64'}[os]

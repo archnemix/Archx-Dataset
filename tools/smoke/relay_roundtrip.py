@@ -10,6 +10,7 @@ Exit code 0 = PASS, 1 = FAIL. Never prints values stored in secrets or
 variables — only set/unset-style booleans, statuses and hashes.
 """
 from runtime_cells import runtime_cells
+from pathlib import Path
 import hashlib
 import json
 import os
@@ -141,10 +142,13 @@ job.update(env_group=prefix, group_order=2, steps=[dict(name="test", order=2, en
 job["files"]["prepare.py"] = "from pathlib import Path\nPath('prepared').touch()"
 job["files"]["main.py"] = "import idna, pathlib, urllib.request\nassert pathlib.Path('prepared').exists()\nport=pathlib.Path('port').read_text()\nassert urllib.request.urlopen('http://127.0.0.1:'+port+'/fixture.txt', timeout=5).read()==b'fixture'\n" + job["files"]["main.py"]
 service = dict(platform=WORKER_PLATFORM,runtime="python-3.12",job_id=prefix+"_app",env_group=prefix,group_order=1,
-               files={"fixture.txt":"fixture", "serve.py":"from http.server import SimpleHTTPRequestHandler\nfrom socketserver import TCPServer\nfrom pathlib import Path\ns=TCPServer(('127.0.0.1',0),SimpleHTTPRequestHandler)\nPath('port').write_text(str(s.server_port))\ns.serve_forever()"},
+               files={"fixture.txt":"fixture", "serve.py":"from http.server import SimpleHTTPRequestHandler\nfrom socketserver import TCPServer\nfrom pathlib import Path\ns=TCPServer(('127.0.0.1',0),SimpleHTTPRequestHandler)\nPath('port').write_text(str(s.server_address[1]))\ns.serve_forever()"},
                steps=[dict(name="serve",entry_point="python serve.py",service_ready_file="port",timeout=90)])
 canaries = [] if os.environ.get("SMOKE_SCOPE") == "service-only" else runtime_cells(WORKER_PLATFORM,prefix)
 if canaries:
+    service['files']['index.html'] = '<!doctype html><title>Fixture</title><h1>Ready</h1>'
+    job['files']['screenshot.py'] = Path(__file__).with_name('screenshot_fixture.py').read_text()
+    job['steps'].append(dict(name='screenshot', order=3, entry_point='python screenshot.py', timeout=120))
     advertised = set((worker.get('environment') or {}).get('runtimes') or [])
     if advertised != {c['runtime'] for c in canaries}:
         raise SystemExit('runtime probe inventory differs from registered worker tags')
@@ -182,20 +186,23 @@ while time.time() < deadline:
         log(f"category: {r0.get('category')}")
         arts = r0.get("artifacts") or []
         log(f"artifact count: {len(arts)}")
+        screenshot_ok = not canaries
         artifact_ok = False
         for a in arts:
             acode, adata = req("GET", f"/desktop/artifact/{a['artifact_id']}")
-            text = adata.decode(errors="replace")
+
             digest = hashlib.sha256(adata).hexdigest()
             sha_ok = (digest == a.get("sha256"))
             log(f"artifact {a.get('path')}: http={acode} bytes={len(adata)} "
                 f"sha256={digest} relay-sha256-match={sha_ok}")
-            if a.get("path") == "outputs/arch.txt" and text.startswith(marker) and sha_ok:
+            if a.get("path") == "outputs/arch.txt" and adata.startswith(marker.encode()) and sha_ok:
                 artifact_ok = True
-        ok = (artifact_ok and [s.get("example") for s in steps] == [service["job_id"],prefix,prefix]
+            if a.get("path") == "outputs/page.png" and adata.startswith(b"\x89PNG\r\n\x1a\n") and sha_ok:
+                screenshot_ok = True
+        ok = (artifact_ok and screenshot_ok and [s.get("example") for s in steps] == [service["job_id"],prefix,prefix] + ([prefix] if canaries else [])
               and len(rows) == 1 + len(canaries) and all((r.get("result") or {}).get("category") == "success" for r in rows))
         if ok and canaries:
-            counts = steps[-1].get("connect_syscalls", {})
+            counts = steps[2].get("connect_syscalls", {})
             if WORKER_PLATFORM == "linux":
                 ok = (counts.get("execute") or 0) > 0 and isinstance(counts.get("install"), int)
             else:
