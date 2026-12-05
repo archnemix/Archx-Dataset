@@ -1,2 +1,3 @@
 Full inventory, ordered service, library installation and per-phase diagnostics
 Retry with compiler installer and per-runtime diagnostics.
+Canonicalize the macOS temporary path; use Windows system tar for the GCC archive.

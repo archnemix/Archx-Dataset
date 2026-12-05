@@ -50,6 +50,8 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: "1.23"
+      - uses: ./.github/actions/windows-toolchains
+
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: "3.3"
@@ -67,8 +69,6 @@ jobs:
           Expand-Archive -Path $zip -DestinationPath C:\ -Force
           echo "C:\kotlinc\bin" >> $env:GITHUB_PATH
           & C:\kotlinc\bin\kotlinc -version
-
-      - uses: ./.github/actions/windows-toolchains
 
       - name: Install cloudflared (pinned 2026.11.2)
         if: ${{ !inputs.isolated_e2e }}

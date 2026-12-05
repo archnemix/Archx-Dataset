@@ -378,7 +378,7 @@ def _run_step(step, workdir, venv, runtime, job, phase, services):
 def execute_cell(job):
     runtime = job.get("runtime", "python-3.12")
     services = []
-    workdir = Path(tempfile.mkdtemp(prefix="archxcell_"))
+    workdir = Path(tempfile.mkdtemp(prefix="archxcell_")).resolve()
     try:
         for rel, content in (job.get("files") or {}).items():
             if rel.startswith("/") or ".." in Path(rel).parts:
