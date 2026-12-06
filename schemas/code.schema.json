@@ -1,0 +1,335 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://archx.dataset/schemas/v1/code.schema.json",
+  "title": "Accepted code example (language- and project-independent)",
+  "type": "object",
+  "allOf": [
+    {
+      "$ref": "common.schema.json#/$defs/envelope"
+    }
+  ],
+  "properties": {
+    "kind": {
+      "const": "code"
+    },
+    "instruction": {
+      "type": "string",
+      "minLength": 1
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^(?!/|[A-Za-z]:|.*\\\\|(?:.*/)?\\.\\.(?:/|$)).+"
+          },
+          "role": {
+            "type": "string",
+            "minLength": 1
+          },
+          "language": {
+            "type": "string",
+            "minLength": 1
+          },
+          "text": {
+            "type": "string"
+          },
+          "blob": {
+            "$ref": "common.schema.json#/$defs/artifact"
+          }
+        },
+        "required": [
+          "path",
+          "role",
+          "language"
+        ],
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "text"
+            ]
+          },
+          {
+            "required": [
+              "blob"
+            ]
+          }
+        ]
+      },
+      "minItems": 1
+    },
+    "oracle": {
+      "type": "object",
+      "properties": {
+        "method": {
+          "type": "string",
+          "minLength": 1
+        },
+        "acceptance": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidence": {
+          "$ref": "common.schema.json#/$defs/artifact"
+        }
+      },
+      "required": [
+        "method",
+        "acceptance",
+        "evidence"
+      ],
+      "additionalProperties": false
+    },
+    "verification_label": {
+      "const": "execution_verified"
+    },
+    "runs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "cell_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "platform": {
+            "type": "string",
+            "minLength": 1
+          },
+          "runtime": {
+            "type": "string",
+            "minLength": 1
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "command": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "example": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "exit_code": {
+                  "const": 0
+                },
+                "timed_out": {
+                  "const": false
+                },
+                "stdout": {
+                  "type": "string"
+                },
+                "stderr": {
+                  "type": "string"
+                },
+                "network_report": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "version": {
+                        "const": 1
+                      },
+                      "phase": {
+                        "enum": [
+                          "job_install",
+                          "install",
+                          "execute",
+                          "service"
+                        ]
+                      },
+                      "elapsed_ms": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "process_samples": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "inspection_errors": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "peer_socket_observed": {
+                        "type": "boolean"
+                      },
+                      "hook_loaded": {
+                        "type": "boolean"
+                      },
+                      "http_send": {
+                        "type": "boolean"
+                      },
+                      "inet_attempt": {
+                        "type": "boolean"
+                      },
+                      "status": {
+                        "enum": [
+                          "observed",
+                          "not_observed",
+                          "unavailable"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "version",
+                      "phase",
+                      "elapsed_ms",
+                      "process_samples",
+                      "inspection_errors",
+                      "peer_socket_observed",
+                      "hook_loaded",
+                      "http_send",
+                      "inet_attempt",
+                      "status"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "minItems": 1
+                },
+                "artifacts": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "common.schema.json#/$defs/artifact"
+                  },
+                  "minItems": 0
+                },
+                "expected": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "stdin": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "command",
+                "exit_code",
+                "timed_out",
+                "stdout",
+                "stderr",
+                "network_report"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1
+          },
+          "install_network_report": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "version": {
+                  "const": 1
+                },
+                "phase": {
+                  "enum": [
+                    "job_install",
+                    "install",
+                    "execute",
+                    "service"
+                  ]
+                },
+                "elapsed_ms": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "process_samples": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "inspection_errors": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "peer_socket_observed": {
+                  "type": "boolean"
+                },
+                "hook_loaded": {
+                  "type": "boolean"
+                },
+                "http_send": {
+                  "type": "boolean"
+                },
+                "inet_attempt": {
+                  "type": "boolean"
+                },
+                "status": {
+                  "enum": [
+                    "observed",
+                    "not_observed",
+                    "unavailable"
+                  ]
+                }
+              },
+              "required": [
+                "version",
+                "phase",
+                "elapsed_ms",
+                "process_samples",
+                "inspection_errors",
+                "peer_socket_observed",
+                "hook_loaded",
+                "http_send",
+                "inet_attempt",
+                "status"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 0
+          },
+          "dependencies": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 0
+          },
+          "toolchain": {
+            "type": "string",
+            "minLength": 1
+          },
+          "env_group": {
+            "type": "string",
+            "minLength": 1
+          },
+          "group_order": {
+            "type": "integer"
+          },
+          "filesystem_evidence": {
+            "$ref": "common.schema.json#/$defs/artifact"
+          }
+        },
+        "required": [
+          "cell_id",
+          "platform",
+          "runtime",
+          "steps"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1
+    }
+  },
+  "required": [
+    "kind",
+    "instruction",
+    "files",
+    "oracle",
+    "verification_label",
+    "runs"
+  ],
+  "unevaluatedProperties": false
+}

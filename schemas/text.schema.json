@@ -1,0 +1,262 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://archx.dataset/schemas/v1/text.schema.json",
+  "title": "Accepted textual example (ordered multilingual document or conversation)",
+  "type": "object",
+  "allOf": [
+    {
+      "$ref": "common.schema.json#/$defs/envelope"
+    }
+  ],
+  "properties": {
+    "kind": {
+      "const": "text"
+    },
+    "genre": {
+      "type": "string",
+      "minLength": 1
+    },
+    "segments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "role": {
+            "type": "string",
+            "minLength": 1
+          },
+          "parent_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "page": {
+            "type": "string",
+            "minLength": 1
+          },
+          "language": {
+            "type": "string",
+            "minLength": 1
+          },
+          "speaker": {
+            "type": "string",
+            "minLength": 1
+          },
+          "format": {
+            "type": "string",
+            "minLength": 1
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1
+          },
+          "blob": {
+            "$ref": "common.schema.json#/$defs/artifact"
+          }
+        },
+        "required": [
+          "id",
+          "role"
+        ],
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "text"
+            ]
+          },
+          {
+            "required": [
+              "blob"
+            ]
+          }
+        ]
+      },
+      "minItems": 1
+    },
+    "verification": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "method": {
+                "const": "claim_verified"
+              },
+              "coverage": {
+                "type": "number",
+                "minimum": 0.95,
+                "maximum": 1
+              },
+              "claims": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "segment_id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "claim": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "citations": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "source_id": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "location": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "support": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "grade": {
+                            "enum": [
+                              "A",
+                              "B"
+                            ]
+                          },
+                          "grade_reason": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "entailment": {
+                            "type": "number",
+                            "minimum": 0.75,
+                            "maximum": 1
+                          }
+                        },
+                        "required": [
+                          "source_id",
+                          "location",
+                          "support",
+                          "grade",
+                          "grade_reason",
+                          "entailment"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "minItems": 2
+                    }
+                  },
+                  "required": [
+                    "segment_id",
+                    "claim",
+                    "citations"
+                  ],
+                  "additionalProperties": false
+                },
+                "minItems": 1
+              }
+            },
+            "required": [
+              "method",
+              "coverage",
+              "claims"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "method": {
+                "const": "rights_integrity_verified"
+              },
+              "license": {
+                "type": "string",
+                "minLength": 1
+              },
+              "jurisdiction": {
+                "type": "string",
+                "minLength": 1
+              },
+              "completeness": {
+                "type": "number",
+                "minimum": 0.98,
+                "maximum": 1
+              },
+              "evidence": {
+                "$ref": "common.schema.json#/$defs/artifact"
+              }
+            },
+            "required": [
+              "method",
+              "license",
+              "jurisdiction",
+              "completeness",
+              "evidence"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "method": {
+                "const": "symbolic_verified"
+              },
+              "families": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "minItems": 2,
+                "uniqueItems": true
+              },
+              "evidence": {
+                "$ref": "common.schema.json#/$defs/artifact"
+              }
+            },
+            "required": [
+              "method",
+              "families",
+              "evidence"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "method": {
+                "const": "rubric_reviewed"
+              },
+              "rubric": {
+                "type": "string",
+                "minLength": 1
+              },
+              "evidence": {
+                "$ref": "common.schema.json#/$defs/artifact"
+              }
+            },
+            "required": [
+              "method",
+              "rubric",
+              "evidence"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "minItems": 1
+    }
+  },
+  "required": [
+    "kind",
+    "genre",
+    "segments",
+    "verification"
+  ],
+  "unevaluatedProperties": false
+}

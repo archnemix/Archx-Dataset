@@ -4,6 +4,8 @@ A category-sharded, machine-verified, general-purpose dataset (code + reasoning 
 built to exceed Stack v2 / CodeParrot / KodCode-class quality bars by making every
 sample *provably* correct rather than presumed correct.
 
+**Generating examples?** Read [AGENTS.md](AGENTS.md) first. Get an owner-assigned topic before generating.
+
 ## Design documents
 - [docs/verified-python-dataset-standard.md](docs/verified-python-dataset-standard.md) — what "verified" means; the release quality bar
 - [docs/machine-verified-general-corpus.md](docs/machine-verified-general-corpus.md) — machine-only verification at internet scale (AI + web + 3-OS execution)

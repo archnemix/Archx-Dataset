@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
-"""Upload verified Archx-Dataset batches from GitHub Actions to the private
+"""Upload verified Archx-Dataset batches from a private agent environment or an authorized workflow to the private
 Hugging Face storage bucket — without ever letting content touch Git.
 
 What this script does:
   1. Reads a control file (control/upload_request.json) written by an agent.
   2. Validates every path (must stay inside staging/, no traversal).
   3. Hashes files (SHA-256, streamed) and enforces size/file-type limits.
-  4. Uploads to the private HF bucket/dataset repo via huggingface_hub,
-     using HF_TOKEN from the environment (GitHub Actions secret).
+  4. Checks bucket visibility and uploads only to the configured private bucket.
   5. Writes a content-free receipt to receipts/<run_id>.json.
 
 What it never does:
@@ -111,37 +110,23 @@ def main():
         token = os.environ.get("HF_TOKEN")
         bucket = os.environ.get("ARCHNEMIX_BUCKET")
         if not token:
-            die("HF_TOKEN is not set (configure it as a GitHub Actions secret)")
+            die("HF_TOKEN is not set (provision it in the private upload environment)")
         if not bucket:
-            die("ARCHNEMIX_BUCKET is not set (configure it as a GitHub Actions variable/secret)")
-        if shutil.which("hf"):
-            # HF Storage Buckets (hf CLI v1.x): sync the batch dir into the bucket.
-            # Destination: hf://buckets/<namespace>/<bucket>/<hf_path-without-archnemix-prefix>/<run_id>/
-            dest = f"hf://buckets/{bucket}/{cfg['hf_path'].split('/', 1)[1] if cfg['hf_path'].startswith('archnemix/') else cfg['hf_path']}/{cfg['run_id']}"
-            print("hf_sync: hf CLI found; starting bucket sync")
-            r = subprocess.run(["hf", "buckets", "sync", str(batch), dest],
-                               capture_output=True, text=True, timeout=3600,
-                               env={**os.environ, "HF_TOKEN": token})
-            if r.returncode != 0:
-                die(f"hf buckets sync failed (exit {r.returncode})")
-            print("hf_sync: bucket sync complete")
-        else:
-            # Fallback: bucket not reachable via CLI -> dataset-repo path (legacy).
-            try:
-                from huggingface_hub import HfApi
-            except ImportError:
-                die("no 'hf' CLI and huggingface_hub missing; cannot upload")
-            print("hf_sync: WARNING 'hf' CLI not found; falling back to dataset-repo upload. "
-                  "Set bucket mode explicitly or install huggingface_hub>=1.5.")
-            api = HfApi(token=token)
-            for p in files:
-                api.upload_file(
-                    path_or_fileobj=str(p),
-                    path_in_repo=f"{cfg['hf_path'].split('/', 1)[1]}/{cfg['run_id']}/{p.name}",
-                    repo_id=bucket,
-                    repo_type="dataset",
-                )
-                print(f"hf_sync: uploaded {p.name} ({p.stat().st_size} bytes)")
+            die("ARCHNEMIX_BUCKET is not set (provision it in the private upload environment)")
+        if not shutil.which("hf"):
+            die("bucket-capable hf CLI required; refusing alternative destinations")
+        try:
+            from huggingface_hub import HfApi
+            private = HfApi(token=token).bucket_info(bucket).private
+        except Exception:
+            die("cannot confirm private bucket access; check scoped credentials and SDK")
+        if private is not True:
+            die("destination is not confirmed private; nothing uploaded")
+        dest = f"hf://buckets/{bucket}/{cfg['hf_path'].split('/', 1)[1]}/{cfg['run_id']}"
+        r = subprocess.run(["hf", "buckets", "sync", str(batch), dest],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3600)
+        if r.returncode != 0:
+            die(f"bucket sync failed (exit {r.returncode}); do not publish a receipt")
 
     receipt = {
         "run_id": cfg["run_id"],
